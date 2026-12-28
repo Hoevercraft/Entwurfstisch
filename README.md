@@ -4,6 +4,7 @@ Kleine Web-App, mit der man 3D-Druck-Entwürfe am iPad gestaltet: mit dem Finger
 Modell malen, es wie Ton formen (Stiftdruck = Tiefe), Fotos als Vorbild anheften, Notizen schreiben und Regler schieben. Die Regler enden dort, wo es technisch nicht mehr funktioniert.
 „Abschicken“ erzeugt eine Datei mit Bildern, Texten und genauen Positionen, die über das Teilen-Menü verschickt wird.
 Mehrere Modelle liegen nebeneinander auf dem Tisch, jedes behält seinen eigenen Entwurf.
+Nach einer Überarbeitung bleibt die vorherige Fassung samt Entwurf daneben liegen.
 Es gibt keinen Server und kein Konto, Wünsche und Fotos bleiben auf dem Gerät. Aufnahmeorte werden aus Fotos entfernt.
 
 - `index.html`, `app.js`, `app.css` – die App, ohne Build-Schritt

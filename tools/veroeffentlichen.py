@@ -38,12 +38,16 @@ def main():
     for m in liste:
         if not re.fullmatch(r"[a-z0-9-]+", m["id"]): sys.exit(f"Ungültige Modell-id „{m['id']}“: nur a-z, 0-9 und -")
         if m["id"] in [p[0] for p in pakete]: sys.exit(f"Modell-id „{m['id']}“ ist doppelt")
+        if "von" in m and (m["von"] not in [x["id"] for x in liste if "von" not in x] or sum(x.get("von") == m["von"] for x in liste) > 1): sys.exit(f"„{m['id']}“: „von“ muss ein Modell auf dem Tisch nennen, je Modell nur eine vorherige Fassung")
         d = {}
         for f in sorted((R / "modelle" / m["id"]).iterdir()):
             if not ERLAUBT.match(f.name): print("  bleibt lokal:", f.name); continue
             d[f.name] = f.read_bytes()
             if f.suffix != ".bin" and (t := VERBOTEN.search(d[f.name].decode())): sys.exit(f"Abbruch: {f.name} enthält „{t[0]}“")
-        pakete.append((m["id"], json.loads(d["modell.json"]), tresor.paket(d)))
+        pakete.append((m["id"], {**json.loads(d["modell.json"]), "von": m.get("von")}, tresor.paket(d)))
+    versionen = {i: j["version"] for i, j, _ in pakete}
+    for i, j, _ in pakete:
+        if j["von"] and versionen[j["von"]] == j["version"]: sys.exit(f"„{j['von']}“ und die vorherige Fassung haben beide Version {j['version']}: erst in modell.json die version erhöhen")
     for n in APP: (shutil.copytree if (R / n).is_dir() else shutil.copy)(R / n, ziel / n)
     (ziel / ".nojekyll").touch(); (ziel / "robots.txt").write_text("User-agent: *\nDisallow: /\n"); (ziel / "daten").mkdir()
 
@@ -51,7 +55,7 @@ def main():
     for i, j, p in pakete:
         name = hmac.new(k[1], i.encode() + b"\0" + p, "sha256").hexdigest()[:32] + ".bin"   # verrät nichts, ändert sich mit dem Inhalt
         (ziel / "daten" / name).write_bytes(tresor.verschluessele(k, name, p))
-        verzeichnis.append({"id": i, "name": j["name"], "version": j["version"], "versionName": j["versionName"], "farben": [f["wert"] for f in j["farben"]], "datei": name})
+        verzeichnis.append({"id": i, "name": j["name"], "version": j["version"], "versionName": j["versionName"], "farben": [f["wert"] for f in j["farben"]], "datei": name, **({"von": j["von"]} if j["von"] else {})})
     (ziel / "daten/index.bin").write_bytes(tresor.verschluessele(k, "index.bin", json.dumps(verzeichnis, ensure_ascii=False).encode()))
 
     geheim = [code.encode(), code.replace("-", "").encode()] + [t.encode() for i, j, _ in pakete for t in (i, j["name"], j["versionName"])]
@@ -60,7 +64,7 @@ def main():
         b = f.read_bytes()
         if any(g in b for g in geheim): sys.exit(f"Abbruch: {f.name} verrät Code oder Modell")
         if "vendor" not in f.parts and f.suffix in {".html", ".js", ".css", ".txt"} and (t := VERBOTEN.search(b.decode())): sys.exit(f"Abbruch: {f.name} enthält „{t[0]}“")
-    print("Modelle:", ", ".join(v["name"] for v in verzeichnis) or "keine", "(verschlüsselt) |", round(sum(f.stat().st_size for f in ziel.rglob("*") if f.is_file()) / 1e6, 1), "MB")
+    print("Modelle:", ", ".join(f"{v['name']} {v['version']}" + (" (vorherige Fassung)" if "von" in v else "") for v in verzeichnis) or "keine", "(verschlüsselt) |", round(sum(f.stat().st_size for f in ziel.rglob("*") if f.is_file()) / 1e6, 1), "MB")
     if probe: return
     git("init", "-q", "-b", "gh-pages", cwd=ziel)
     for n in ("user.name", "user.email"): git("config", n, git("config", n, cwd=R), cwd=ziel)
