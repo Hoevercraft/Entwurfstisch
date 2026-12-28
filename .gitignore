@@ -1,0 +1,11 @@
+# Modelle, Wünsche und Bilder gehören nie in dieses öffentliche Repo
+modelle/
+wuensche/
+*.stl
+*.3mf
+*.step
+*.npz
+Wuensche_*.html
+.env*
+.DS_Store
+__pycache__/

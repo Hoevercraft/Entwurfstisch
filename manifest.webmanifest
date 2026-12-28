@@ -1,0 +1,1 @@
+{"name": "Entwurfstisch", "short_name": "Entwurfstisch", "lang": "de", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#d5dfda", "theme_color": "#d5dfda", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}

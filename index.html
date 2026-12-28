@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Entwurfstisch</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#d5dfda">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Entwurfstisch">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="app.css">
+<script type="importmap">{"imports": {"three": "./vendor/three.module.js", "three-mesh-bvh": "./vendor/three-mesh-bvh.js"}}</script>
+</head>
+<body>
+<canvas id="bild" aria-label="3D-Modell zum Drehen und Bemalen"></canvas>
+<div id="pins"></div>
+<div id="teiler" hidden><span>Vorher</span><span>Jetzt</span></div>
+
+<header>
+  <button id="titel" class="titel"><b></b><small></small></button>
+  <nav aria-label="Ansicht">
+    <button data-sicht="vorn">Vorn</button><button data-sicht="seite">Seite</button><button data-sicht="oben">Oben</button><button data-sicht="echt">Echte Größe</button>
+  </nav>
+  <button id="senden" class="haupt">Abschicken</button>
+</header>
+
+<aside id="leiste" aria-label="Werkzeuge">
+  <button data-werkzeug="aendern" style="--f:#d8232f"><i></i>Ändern</button>
+  <button data-werkzeug="neu" style="--f:#1560e8"><i></i>Neu hier</button>
+  <button data-werkzeug="lassen" style="--f:#118a45"><i></i>So lassen</button>
+  <hr>
+  <button data-werkzeug="notiz"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg>Notiz</button>
+  <button data-werkzeug="weg"><svg viewBox="0 0 24 24"><path d="M8 19h12M4.5 14.5l9-9 6 6-7.5 7.5H9z"/></svg>Radieren</button>
+  <hr>
+  <button id="zurueck"><svg viewBox="0 0 24 24"><path d="M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3"/></svg>Zurück</button>
+  <button id="vor"><svg viewBox="0 0 24 24"><path d="M15 6l5 5-5 5M20 11H10a5 5 0 0 0 0 10h3"/></svg>Vor</button>
+</aside>
+
+<section id="tafel" aria-label="Einstellungen">
+  <button id="klappe" aria-expanded="true">Einstellungen</button>
+  <div class="inhalt">
+    <div id="regler"></div>
+    <div id="hinweis" role="status" hidden></div>
+    <div id="farben"></div>
+    <h2>Schon fertig?</h2>
+    <p class="klein">Was du abhakst, bleibt genau so und lässt sich nicht mehr bemalen.</p>
+    <div id="zonen"></div>
+  </div>
+</section>
+
+<footer>
+  <button id="vergleich" aria-pressed="false">Mit vorher vergleichen</button>
+  <button id="schichten" aria-pressed="false">Druckschichten</button>
+  <button id="technik" aria-pressed="false">Feste Stellen</button>
+  <button id="finger" aria-pressed="false">Finger malt</button>
+</footer>
+
+<div id="echtinfo" hidden><span>So groß wird es wirklich.</span> <button id="messen">Mit Karte prüfen</button></div>
+<div id="toast" role="status" hidden></div>
+
+<dialog id="d_notiz"><form method="dialog">
+  <h2>Was wünschst du dir hier?</h2>
+  <textarea id="notiztext" rows="4" placeholder="Tippen oder mit dem Stift schreiben"></textarea>
+  <div class="reihe"><button value="weg" class="leise">Löschen</button><span></span><button value="ok" class="haupt">Fertig</button></div>
+</form></dialog>
+
+<dialog id="d_info"><form method="dialog">
+  <h2 id="i_titel"></h2><p id="i_unter"></p><ul id="i_neu"></ul>
+  <h3>So geht es</h3>
+  <dl><dt>Finger</dt><dd>Drehen, mit zwei Fingern näher heran</dd><dt>Stift</dt><dd>Direkt auf das Modell malen</dd><dt>Notiz</dt><dd>Stelle antippen und dazuschreiben</dd></dl>
+  <div class="reihe"><button id="leeren" type="button" class="leise">Alles zurücksetzen</button><span></span><button class="haupt">Los geht’s</button></div>
+</form></dialog>
+
+<dialog id="d_karte"><form method="dialog">
+  <h2>Stimmt die Größe?</h2><p>Leg eine Bankkarte auf den Rahmen und schieb, bis er genau passt.</p>
+  <div id="karte"></div><input id="kartenregler" type="range" min="3" max="8" step="0.01" aria-label="Rahmengröße">
+  <div class="reihe"><span></span><button class="haupt">Passt</button></div>
+</form></dialog>
+
+<dialog id="d_senden"><form method="dialog">
+  <h2>Deine Wünsche</h2><div id="s_liste"></div>
+  <label for="s_text">Möchtest du noch etwas dazu sagen?</label><textarea id="s_text" rows="3"></textarea>
+  <div class="reihe"><button class="leise">Weiter malen</button><span></span><button id="s_datei" type="button">Als Datei sichern</button><button id="s_teilen" type="button" class="haupt">Teilen</button></div>
+</form></dialog>
+
+<div id="leer" hidden><h1>Der Tisch ist leer</h1><p>Gerade gibt es kein Modell zum Gestalten.</p></div>
+<div id="auswahl" hidden><h1>Entwurfstisch</h1><p>Woran möchtest du arbeiten?</p><div></div></div>
+<div id="laden">Modell wird geladen …</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
