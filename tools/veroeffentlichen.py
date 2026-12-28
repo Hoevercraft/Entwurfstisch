@@ -12,7 +12,7 @@ import json, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 R = Path(__file__).resolve().parent.parent
 APP = ["index.html", "app.js", "app.css", "sw.js", "manifest.webmanifest", "icon.png", "vendor"]
-ERLAUBT = re.compile(r"^(modell\.json|form\.js|grenzen\.json|[a-z0-9_]+(\.(pos|idx|glatt))\.bin)$")
+ERLAUBT = re.compile(r"^(modell\.json|form\.js|grenzen\.json|[a-z0-9_]+(\.(pos|idx|glatt|tief|hoch|nah))\.bin)$")
 VERBOTEN = re.compile(r"/Users/|[\w.+-]+@[\w-]+\.\w+|ghp_|github_pat_|BEGIN [A-Z ]*PRIVATE KEY")
 
 def git(*a, cwd): return subprocess.run(["git", *a], cwd=cwd, check=True, text=True, capture_output=True).stdout.strip()

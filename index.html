@@ -25,17 +25,23 @@
   <nav aria-label="Ansicht">
     <button data-sicht="vorn">Vorn</button><button data-sicht="seite">Seite</button><button data-sicht="oben">Oben</button><button data-sicht="echt">Echte Größe</button>
   </nav>
-  <button id="senden" class="haupt">Abschicken</button>
+  <div class="rechts"><button id="fotos">Fotos</button><button id="senden" class="haupt">Abschicken</button></div>
 </header>
 
 <aside id="leiste" aria-label="Werkzeuge">
+  <h2>Malen</h2>
   <button data-werkzeug="aendern" style="--f:#d8232f"><i></i>Ändern</button>
   <button data-werkzeug="neu" style="--f:#1560e8"><i></i>Neu hier</button>
   <button data-werkzeug="lassen" style="--f:#118a45"><i></i>So lassen</button>
-  <hr>
   <button data-werkzeug="notiz"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg>Notiz</button>
-  <button data-werkzeug="weg"><svg viewBox="0 0 24 24"><path d="M8 19h12M4.5 14.5l9-9 6 6-7.5 7.5H9z"/></svg>Radieren</button>
-  <hr>
+  <button data-werkzeug="weg" class="breit"><svg viewBox="0 0 24 24"><path d="M8 19h12M4.5 14.5l9-9 6 6-7.5 7.5H9z"/></svg>Radieren</button>
+  <h2>Formen</h2>
+  <button data-werkzeug="kratzen"><svg viewBox="0 0 24 24"><path d="M3 9h5c1 6 7 6 8 0h5M12 3v8M9.500 8.500L12 11l2.500-2.500"/></svg>Kratzen</button>
+  <button data-werkzeug="auftragen"><svg viewBox="0 0 24 24"><path d="M3 17h4c2-8 8-8 10 0h4M12 3v6M9 6h6"/></svg>Auftragen</button>
+  <button data-werkzeug="glaetten"><svg viewBox="0 0 24 24"><path d="M3 8c2-3 4 3 6 0s4 3 6 0 4 3 6 0M3 17h18"/></svg>Glätten</button>
+  <button data-werkzeug="holen"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2-5M7 3v4h4"/></svg>Wie vorher</button>
+  <div id="spitze" class="breit" role="group" aria-label="Breite der Spitze" hidden><button data-spitze="0.9" aria-label="Fein"><b style="--d:7px"></b></button><button data-spitze="2" aria-label="Mittel"><b style="--d:14px"></b></button><button data-spitze="4.5" aria-label="Breit"><b style="--d:24px"></b></button></div>
+  <hr class="breit">
   <button id="zurueck"><svg viewBox="0 0 24 24"><path d="M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3"/></svg>Zurück</button>
   <button id="vor"><svg viewBox="0 0 24 24"><path d="M15 6l5 5-5 5M20 11H10a5 5 0 0 0 0 10h3"/></svg>Vor</button>
 </aside>
@@ -68,10 +74,24 @@
   <div class="reihe"><button value="weg" class="leise">Löschen</button><span></span><button value="ok" class="haupt">Fertig</button></div>
 </form></dialog>
 
+<dialog id="d_fotos">
+  <h2>Fotos und Ideen</h2><p>Zeig, wie du dir etwas vorstellst: andere Katzen, Stoffe, Körbchen, Farben.</p>
+  <div id="wand"></div>
+  <input id="f_datei" type="file" accept="image/*" multiple hidden>
+  <div class="reihe"><button id="f_neu" class="haupt">Foto hinzufügen</button><button id="f_einfuegen">Kopiertes Bild einfügen</button><span></span><button id="f_zu" class="leise">Schließen</button></div>
+</dialog>
+
+<dialog id="d_foto">
+  <div id="f_rahmen"><canvas id="f_bild" aria-label="Foto, zum Markieren mit dem Stift darauf malen"></canvas></div>
+  <p class="klein">Kreise ein, was du meinst.</p>
+  <label for="f_text">Was gefällt dir daran?</label><textarea id="f_text" rows="2" placeholder="Zum Beispiel: so weich sollen die Falten sein"></textarea>
+  <div class="reihe"><button id="f_weg" class="leise">Entfernen</button><button id="f_strich">Strich zurück</button><span></span><button id="f_heften">Stelle am Modell zeigen</button><button id="f_fertig" class="haupt">Fertig</button></div>
+</dialog>
+
 <dialog id="d_info"><form method="dialog">
   <h2 id="i_titel"></h2><p id="i_unter"></p><ul id="i_neu"></ul>
   <h3>So geht es</h3>
-  <dl><dt>Finger</dt><dd>Drehen, mit zwei Fingern näher heran</dd><dt>Stift</dt><dd>Direkt auf das Modell malen</dd><dt>Notiz</dt><dd>Stelle antippen und dazuschreiben</dd></dl>
+  <dl><dt>Finger</dt><dd>Drehen, mit zwei Fingern näher heran</dd><dt>Stift</dt><dd>Direkt auf das Modell malen</dd><dt>Formen</dt><dd>Kratzen und auftragen wie bei Ton, fester drücken geht tiefer</dd><dt>Fotos</dt><dd>Bilder als Vorbild dazulegen und an eine Stelle heften</dd><dt>Notiz</dt><dd>Stelle antippen und dazuschreiben</dd></dl>
   <div class="reihe"><button id="leeren" type="button" class="leise">Alles zurücksetzen</button><span></span><button class="haupt">Los geht’s</button></div>
 </form></dialog>
 

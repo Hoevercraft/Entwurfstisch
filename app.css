@@ -12,8 +12,9 @@ header{position:fixed;top:max(14px,env(safe-area-inset-top));left:var(--rand);ri
 header>*{pointer-events:auto}.titel{text-align:left;line-height:1.2;padding:6px 14px;max-width:300px}.titel small{display:block;color:var(--leise);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 nav,footer{display:flex}nav button,footer button{border-radius:0;margin-left:-1px;white-space:nowrap}nav button:first-child,footer button:first-child{border-radius:10px 0 0 10px}nav button:last-child,footer button:last-child{border-radius:0 10px 10px 0}
 footer{position:fixed;bottom:max(16px,env(safe-area-inset-bottom));left:var(--rand)}
-#leiste{position:fixed;left:var(--rand);top:50%;transform:translateY(-50%);background:var(--blatt);border:1px solid var(--linie);border-radius:14px;padding:6px;display:grid;width:88px}
-#leiste button{border:0;background:none;display:grid;justify-items:center;align-content:center;gap:4px;font-size:13px;min-height:58px;padding:4px 0}
+#leiste{position:fixed;left:var(--rand);top:50%;transform:translateY(-50%);background:var(--blatt);border:1px solid var(--linie);border-radius:14px;padding:6px;display:grid;grid-template-columns:1fr 1fr;width:154px}#leiste h2{grid-column:1/-1;font-size:13px;margin:6px 8px 2px;color:var(--leise)}#leiste .breit{grid-column:1/-1}
+#spitze{display:flex;gap:4px;margin-top:4px;padding:3px;background:#e6eeea;border-radius:10px}#leiste #spitze button{flex:1;min-height:40px}#leiste #spitze button[aria-pressed=true]{background:#fff}#spitze b{width:var(--d);height:var(--d);border-radius:50%;background:var(--tinte)}
+#leiste button{border:0;background:none;display:grid;justify-items:center;align-content:center;gap:4px;font-size:13px;min-height:54px;padding:3px 0}
 #leiste button[aria-pressed=true]{background:#dbe8e3;color:var(--tinte);font-weight:600}#leiste hr{width:60%;border:0;border-top:1px solid var(--linie);margin:5px auto}
 #leiste i{width:44px;height:14px;border-radius:8px 3px 9px 4px;background:var(--f)}#leiste svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 #tafel{position:fixed;right:var(--rand);top:84px;width:286px;max-height:calc(100% - 104px);background:var(--blatt);border:1px solid var(--linie);border-radius:14px;display:flex;flex-direction:column}
@@ -34,8 +35,13 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--akzent);tou
 dialog{border:0;border-radius:18px;background:var(--blatt);color:inherit;width:min(560px,calc(100vw - 32px));padding:22px;max-height:88vh;overflow:auto}dialog::backdrop{background:#1c2b2880}dialog h2{margin:0 0 8px;font-size:22px}
 textarea{width:100%;border:1px solid var(--linie);border-radius:10px;padding:10px;background:#fff;font-size:18px;resize:none}
 .reihe{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}.reihe span{flex:1}dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}dt{font-weight:600}dd{margin:0}
+.rechts{display:flex;gap:8px}#d_fotos,#d_foto{width:min(820px,calc(100vw - 32px))}#wand{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:14px}#wand:empty{display:none}
+#wand button{padding:0;overflow:hidden;text-align:left;display:flex;flex-direction:column;border-radius:12px}#wand img{width:100%;height:160px;object-fit:cover;display:block}#wand span{padding:8px 12px;font-size:15px}#wand small{padding:0 12px 10px;color:var(--leise)}
+#f_rahmen{display:grid;place-items:center;background:#e6eeea;border-radius:12px;overflow:hidden}#f_bild{max-width:100%;max-height:54vh;touch-action:none;display:block}#d_foto p{margin:6px 0 12px}
+#pins button.foto{padding:3px;height:62px;width:62px;border-radius:12px 12px 12px 2px;background:#fff;border-color:#fff;box-shadow:0 2px 8px #0004}#pins .foto img{width:100%;height:100%;object-fit:cover;border-radius:9px;display:block}
+.zieht #bild{outline:4px dashed var(--akzent);outline-offset:-12px}
 #karte{border:2px dashed var(--akzent);border-radius:12px;margin:10px auto}
 #s_liste{display:grid;gap:12px;margin-bottom:14px}#s_liste figure{margin:0;border:1px solid var(--linie);border-radius:12px;overflow:hidden}#s_liste img{width:100%;display:block}#s_liste figcaption{padding:8px 12px;font-size:15px}
 #leer,#auswahl,#laden{position:fixed;inset:0;background:var(--tisch);display:grid;place-content:center;text-align:center;padding:24px}#auswahl div{display:grid;gap:10px}
-@media (max-width:1100px){#tafel{top:138px;max-height:calc(100% - 220px)}header{flex-wrap:wrap}header nav{order:3;flex-basis:100%;justify-content:center;pointer-events:none}header nav button{pointer-events:auto}#echtinfo{top:auto;bottom:140px}#teiler span{top:138px}}
-@media (max-width:700px){.titel{max-width:200px}#tafel{width:250px}footer button{padding:0 9px;font-size:13px}nav button{padding:0 10px;font-size:14px}#leiste{width:70px}}
+@media (max-width:1100px){#tafel{top:138px;max-height:calc(100% - 220px)}header{flex-wrap:wrap}.rechts{margin-left:auto}header nav{order:3;flex-basis:100%;justify-content:center;pointer-events:none}header nav button{pointer-events:auto}#echtinfo{top:auto;bottom:140px}#teiler span{top:138px}}
+@media (max-width:700px){.titel{max-width:200px}#tafel{width:250px}footer button{padding:0 9px;font-size:13px}nav button{padding:0 10px;font-size:14px}#leiste{width:128px}#leiste button{font-size:12px}}

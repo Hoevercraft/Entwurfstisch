@@ -26,8 +26,9 @@ sonne.shadow.mapSize.set(2048, 2048); Object.assign(sonne.shadow.camera, { left:
 let M, F, roh, basis, neuZeichnen = true;
 const jetzt = new THREE.Group(), vorher = new THREE.Group(), tinte = new THREE.Group(); szene.add(jetzt, vorher, tinte); vorher.visible = false;
 const netze = {}, alte = {}, schicht = { value: 0 };
-const Z = { v: 0, werte: {}, farben: {}, fertig: {}, striche: [], notizen: [], nr: 1, text: "" };
-let werkzeug = "aendern", vergleich = false, echt = false, technikAn = false, fingerMalt = false, pxMm = +localStorage.getItem("et_pxmm") || 132 / 25.4;
+const Z = { v: 0, werte: {}, farben: {}, fertig: {}, striche: [], notizen: [], ton: {}, tonBlicke: [], nr: 1, text: "" };
+const FORMEN = { kratzen: -1, auftragen: 1, glaetten: 0, holen: 0 };
+let werkzeug = "aendern", spitze = 2, faerbeTon = false, vergleich = false, echt = false, technikAn = false, fingerMalt = false, pxMm = +localStorage.getItem("et_pxmm") || 132 / 25.4;
 const zeichne = () => { neuZeichnen = true; };
 
 // ---------- Blick: Finger dreht, zwei Finger zoomen und schieben ----------
@@ -36,7 +37,7 @@ function setzeKamera(b = blick) {
   const c = Math.cos(b.el); kamera.position.set(b.ziel.x + b.d * c * Math.sin(b.az), b.ziel.y - b.d * c * Math.cos(b.az), b.ziel.z + b.d * Math.sin(b.el)); kamera.lookAt(b.ziel); kamera.updateMatrixWorld(); zeichne();
 }
 const hoehe = () => leinwand.clientHeight, halb = Math.tan(THREE.MathUtils.degToRad(12));
-function passend() { const b = innerWidth, seite = b > 1100 ? 420 : 130, w = Math.max(220, (vergleich ? b / 2 - 60 : b - seite)), h = hoehe() - 230; return M.radius * 2 * hoehe() / (2 * halb) / Math.min(w, h) * 1.02; }
+function passend() { const b = innerWidth, seite = b > 1100 ? 490 : 190, w = Math.max(220, (vergleich ? b / 2 - 60 : b - seite)), h = hoehe() - 230; return M.radius * 2 * hoehe() / (2 * halb) / Math.min(w, h) * 1.02; }
 function echteGroesse(an) { echt = an; $("#echtinfo").hidden = !an; $('[data-sicht="echt"]').setAttribute("aria-pressed", an); if (an) blick.d = hoehe() / pxMm / (2 * halb); else blick.d = passend(); setzeKamera(); }
 let flug;
 function fliege(z) { const a = { ...blick, ziel: blick.ziel.clone() }, t0 = performance.now(), ruhig = matchMedia("(prefers-reduced-motion:reduce)").matches; cancelAnimationFrame(flug);
@@ -52,7 +53,8 @@ leinwand.addEventListener("pointerdown", e => {
   const stift = e.pointerType === "pen" || (e.pointerType === "mouse" && e.button === 0) || (fingerMalt && e.pointerType === "touch" && !finger.size);
   if (e.pointerType === "touch" && !fingerMalt && (strich || performance.now() < stiftBis)) return;   // Handballen
   try { leinwand.setPointerCapture(e.pointerId); } catch { }
-  if (stift) { const h = treffer(e); if (h) { finger.clear(); beginne(e, h); return; } }
+  if (heftet) { const h = treffer(e); if (h) { Object.assign(heftet, { p: { teil: h.teil, f: h.f, b: h.b }, zone: h.zone }); fotoSichern(heftet); heftet = null; stiftBis = performance.now() + 350; $("#toast").hidden = true; zeichne(); return; } }
+  if (stift) { const h = treffer(e); if (h) { finger.clear(); beginne(e, h); return; } if (e.pointerType === "pen") return; }   // der Stift dreht nie
   if (strich?.id !== undefined && fingerMalt) { brichAb(); }
   finger.set(e.pointerId, [e.clientX, e.clientY]);
 });
@@ -96,6 +98,7 @@ const zoneName = z => M.zonen.find(q => q.id === z)?.name ?? z;
 function beginne(e, h) {
   if (werkzeug === "weg") { strich = { id: e.pointerId, weg: true, vor: schnappschuss() }; radiere(e); return; }
   if (gesperrt(h.zone)) { toast(`„${zoneName(h.zone)}“ ist als fertig abgehakt.`); return; }
+  if (werkzeug in FORMEN) return formeAn(e, h);
   if (h.technik) toast(h.technik + " Dein Wunsch kommt trotzdem mit.");
   if (werkzeug === "notiz") { merke(); const n = { nr: Z.nr++, p: { teil: h.teil, f: h.f, b: h.b }, zone: h.zone, technik: !!h.technik, text: "", blick: merkeBlick() }; Z.notizen.push(n); strich = { id: e.pointerId, notiz: n }; pins(); return; }
   const s = { nr: Z.nr++, art: werkzeug, zone: h.zone, technik: !!h.technik, blick: merkeBlick(), punkte: [] };
@@ -108,6 +111,7 @@ function punkt(e, h) {
 }
 function weiter(e) {
   if (strich.notiz) return;
+  if (strich.ton) return formeWeiter(e);
   if (strich.weg) return radiere(e);
   if (Math.hypot(e.clientX - strich.x, e.clientY - strich.y) < 2.5) return;
   const h = treffer(e); if (!h || gesperrt(h.zone)) { if (strich.o.at(-1)) { strich.s.punkte.push(null); strich.o.push(null); } return; }
@@ -116,11 +120,12 @@ function weiter(e) {
 function beende(abbruch) {
   stiftBis = performance.now() + 350; const s = strich; strich = null;
   if (s.notiz) return oeffneNotiz(s.notiz);
+  if (s.ton) return formeEnde(s);
   if (s.weg) { if (s.weg === "ja") { rueck.push(s.vor); wieder.length = 0; sichern(); } knoepfe(); return; }
   if (abbruch && s.s.punkte.length < 4) { tinte.remove(s.m); s.m.geometry.dispose(); return zeichne(); }
   rueck.push(s.vor); wieder.length = 0; Z.striche.push(s.s); band(s.m, s.o); sichern(); knoepfe(); zeichne();
 }
-function brichAb() { if (strich?.m) { tinte.remove(strich.m); } strich = null; zeichne(); }
+function brichAb() { if (strich?.ton) { formeEnde(strich); } if (strich?.m) { tinte.remove(strich.m); } strich = null; zeichne(); }
 function radiere(e) {
   let x = e.clientX, b = innerWidth, versatz = 0; if (vergleich) { b /= 2; versatz = b; }
   const nah = p => { const v = ort(p).o.project(kamera); return Math.hypot((v.x + 1) / 2 * b + versatz - x, (1 - v.y) / 2 * hoehe() - e.clientY) < 14; };
@@ -140,13 +145,13 @@ function band(m, pts) { // Farbband auf der Oberfläche, Breite nach Stiftdruck
 function tinteNeu() { for (const m of [...tinte.children]) { m.geometry.dispose(); tinte.remove(m); } for (const s of Z.striche) { const m = new THREE.Mesh(new THREE.BufferGeometry(), stoffe[s.art]); band(m, s.punkte.map(p => p && { ...ort(p), d: p.d })); tinte.add(m); } zeichne(); }
 
 // ---------- Zurück und Vor, Sichern ----------
-const rueck = [], wieder = [], FELDER = ["werte", "farben", "fertig", "striche", "notizen"];
+const rueck = [], wieder = [], FELDER = ["werte", "farben", "fertig", "striche", "notizen", "ton", "tonBlicke"];
 const schnappschuss = () => JSON.stringify(FELDER.map(f => Z[f]));
 const merke = () => { rueck.push(schnappschuss()); if (rueck.length > 60) rueck.shift(); wieder.length = 0; };
-function lese(t) { JSON.parse(t).forEach((v, i) => { Z[FELDER[i]] = v; }); hinweis(); allesNeu(); sichern(); }
+function lese(t) { JSON.parse(t).forEach((v, i) => { Z[FELDER[i]] = v; }); tonLaden(); hinweis(); allesNeu(); sichern(); }
 $("#zurueck").onclick = () => { if (rueck.length) { wieder.push(schnappschuss()); lese(rueck.pop()); } };
 $("#vor").onclick = () => { if (wieder.length) { rueck.push(schnappschuss()); lese(wieder.pop()); } };
-function knoepfe() { $("#zurueck").disabled = !rueck.length; $("#vor").disabled = !wieder.length; $$("[data-werkzeug]").forEach(b => b.setAttribute("aria-pressed", b.dataset.werkzeug === werkzeug)); }
+function knoepfe() { $("#zurueck").disabled = !rueck.length; $("#vor").disabled = !wieder.length; $$("[data-werkzeug]").forEach(b => b.setAttribute("aria-pressed", b.dataset.werkzeug === werkzeug)); $("#spitze").hidden = !(werkzeug in FORMEN); $$("[data-spitze]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.spitze === spitze)); }
 let schluessel, uhr; const sichern = () => { clearTimeout(uhr); uhr = setTimeout(speichere, 250); };
 function speichere() { if (!schluessel) return; try { localStorage.setItem(schluessel, JSON.stringify(Z)); } catch { toast("Der Speicher ist voll. Schick deine Wünsche am besten jetzt ab."); } }
 addEventListener("pagehide", speichere); addEventListener("visibilitychange", () => document.hidden && speichere());
@@ -164,10 +169,57 @@ function stoff(farbe) {
 function baue(gruppe, ziel) { for (const t of M.teile) { const n = roh.netze[t.id], g = new THREE.BufferGeometry(); g.setIndex(new THREE.BufferAttribute(n.idx, 1)); g.setAttribute("position", new THREE.BufferAttribute(n.pos ? n.pos.slice() : new Float32Array(n.n * 3), 3));
   const m = new THREE.Mesh(g, stoff(t.fest ?? "#fff")); m.name = t.id; m.castShadow = m.receiveShadow = t.malbar !== false; gruppe.add(m); ziel[t.id] = m; } }
 function forme(ziel, alt) { const f = F.forme(roh, Z.werte, alt);
-  for (const t of M.teile) { const m = ziel[t.id], q = f[t.id], a = m.geometry.attributes.position; if (q.pos) { a.array.set(q.pos); a.needsUpdate = true; } if (q.skala) { m.scale.set(...q.skala); m.position.set(...q.ort); } m.updateMatrixWorld();
-    if (q.pos || !m.userData.da) { m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere(); m.geometry.computeBoundingBox(); if (!alt) { if (m.geometry.boundsTree) m.geometry.boundsTree.refit(); else m.geometry.boundsTree = new MeshBVH(m.geometry); } m.userData.da = 1; m.userData.ruhe ??= a.array.slice(); } } }
+  for (const t of M.teile) { const m = ziel[t.id], q = f[t.id], g = m.geometry, a = g.attributes.position, u = m.userData;
+    if (q.skala) { m.scale.set(...q.skala); m.position.set(...q.ort); } m.updateMatrixWorld();
+    if (q.pos || !u.basis) { if (q.pos) a.array.set(q.pos); a.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); g.computeBoundingBox(); u.ruhe ??= a.array.slice(); u.basis = a.array.slice(); u.normalen = g.attributes.normal.array.slice(); }
+    if (alt) continue; if (!g.boundsTree) g.boundsTree = new MeshBVH(g); }
+  if (!alt) for (const t of M.teile) tonAuf(t.id); }
+
+// ---------- Formen wie Ton: jeder Punkt wandert entlang seiner Normalen, d in mm (minus = tiefer) ----------
+const ton = {};   // Teil → Float32Array
+function tonLaden() { for (const t of M.teile) { const n = roh.netze[t.id]; if (!n.tief) continue; const d = ton[t.id] = new Float32Array(netze[t.id].geometry.attributes.position.count), s = Z.ton[t.id]; if (!s) continue;
+  const b = Uint8Array.from(atob(s), c => c.charCodeAt(0)), q = new Int16Array(b.buffer); for (let i = 0; i < q.length; i++) d[i] = q[i] / 1000; } }
+function tonMerken(id) { const d = ton[id]; if (!d.some(v => Math.abs(v) > .004)) { delete Z.ton[id]; return; } const n = roh.netze[id].tief.length, q = new Int16Array(n); for (let i = 0; i < n; i++) q[i] = Math.round(d[i] * 1000); const b = new Uint8Array(q.buffer); let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); Z.ton[id] = btoa(s); }
+function tonAuf(id) {
+  const m = netze[id], n = roh.netze[id], d = ton[n.folgt ?? id], u = m.userData; if (!d) return;
+  if (!d.some(Boolean) && !u.geformt) return; u.geformt = d.some(Boolean);
+  const p = m.geometry.attributes.position, k = 1 / m.scale.x, N = n.folgt ? netze[n.folgt].userData.normalen : u.normalen;
+  for (let i = 0; i < p.count; i++) { const j = n.nah ? n.nah[i] : i, v = d[j] * k; for (let x = 0; x < 3; x++) p.array[i * 3 + x] = u.basis[i * 3 + x] + N[j * 3 + x] * v; }
+  p.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.boundsTree?.refit();
+}
+const nachbarn = {}; function nachbar(id) { return nachbarn[id] ??= (() => { const g = netze[id].geometry, ix = g.index.array, n = g.attributes.position.count, ab = new Uint32Array(n + 1); for (const i of ix) ab[i + 1] += 2; for (let i = 0; i < n; i++) ab[i + 1] += ab[i]; const z = ab.slice(), l = new Uint32Array(ab[n]); for (let i = 0; i < ix.length; i += 3) for (let k = 0; k < 3; k++) { const v = ix[i + k]; l[z[v]++] = ix[i + (k + 1) % 3]; l[z[v]++] = ix[i + (k + 2) % 3]; } return { ab, l }; })(); }
+function formeAn(e, h) {
+  if (h.technik) { toast(h.technik); return; }
+  strich = { id: e.pointerId, ton: werkzeug, teile: new Set(), vor: schnappschuss(), start: {}, x: -99, y: -99 }; formeWeiter(e, h);
+}
+function formeWeiter(e, h) {
+  if (Math.hypot(e.clientX - strich.x, e.clientY - strich.y) < 2) { if (e.pointerType !== "pen" || Math.abs(e.pressure - strich.druck) < .03) return; }
+  h ??= treffer(e); if (!h || gesperrt(h.zone) || !ton[h.teil]) return; strich.x = e.clientX; strich.y = e.clientY; strich.druck = e.pressure;
+  const druck = e.pointerType === "pen" ? Math.min(1, Math.max(.03, e.pressure)) : .45, m = netze[h.teil], u = m.userData, n = roh.netze[h.teil], d = ton[h.teil], S = strich.start[h.teil] ??= d.slice();
+  const q = ort(h), k = 1 / m.scale.x, c = m.worldToLocal(q.o.clone()), r = spitze * k, r2 = r * r, P = m.geometry.attributes.position.array, N = u.normalen, rn = q.n, R = u.ruhe, art = strich.ton, soll = Math.min(2.6, spitze * .95) * druck ** 1.35;
+  const { ab, l } = art === "glaetten" ? nachbar(h.teil) : {}, neu = []; let stoss = 0;
+  for (let i = 0; i < n.tief.length; i++) {
+    const x = P[i * 3] - c.x, y = P[i * 3 + 1] - c.y, z = P[i * 3 + 2] - c.z, a = x * x + y * y + z * z; if (a > r2) continue;
+    if (N[i * 3] * rn.x + N[i * 3 + 1] * rn.y + N[i * 3 + 2] * rn.z < -.1) continue;                    // nicht durch dünne Stellen greifen
+    if (Z.fertig.gesicht || Z.fertig.katze || Z.fertig.bett) if (gesperrt(F.zone(h.teil, R[i * 3], R[i * 3 + 1], R[i * 3 + 2]))) continue;
+    const w = (1 - a / r2) ** 2; let v = d[i];
+    if (art === "kratzen") v = Math.min(v, S[i] - soll * w); else if (art === "auftragen") v = Math.max(v, S[i] + soll * w); else if (art === "holen") v -= v * w * Math.min(1, druck * 1.2);
+    else { let gx = 0, gy = 0, gz = 0; const o = ab[i], b = ab[i + 1]; for (let j = o; j < b; j++) { const t = l[j] * 3; gx += P[t]; gy += P[t + 1]; gz += P[t + 2]; } const c2 = b - o || 1; v += ((gx / c2 - P[i * 3]) * N[i * 3] + (gy / c2 - P[i * 3 + 1]) * N[i * 3 + 1] + (gz / c2 - P[i * 3 + 2]) * N[i * 3 + 2]) / k * w * Math.min(.9, .25 + druck); }
+    const g = Math.max(-n.tief[i], Math.min(n.hoch[i], v)); if (w > .5 && Math.abs(g - v) > .05 && (art === "kratzen" || art === "auftragen")) stoss++;
+    neu.push(i, g);
+  }
+  for (let i = 0; i < neu.length; i += 2) d[neu[i]] = neu[i + 1];
+  if (stoss > 2 && !strich.gesagt) { strich.gesagt = true; toast(F.formgrenze(h.teil, art === "kratzen")); }
+  strich.teile.add(h.teil); planeTon(h.teil);
+}
+const tonOffen = new Set(); function planeTon(id) { tonOffen.add(id); zeichne(); }
+function tonZeichnen() { for (const id of tonOffen) for (const t of M.teile) if (t.id === id || roh.netze[t.id].folgt === id) tonAuf(t.id); tonOffen.clear(); if (faerbeTon) tonFarbe(true); }
+function formeEnde(s) { tonZeichnen(); for (const id of s.teile) tonMerken(id); if (!s.teile.size) return; const b = merkeBlick(), r = richtung(b); Z.tonBlicke = Z.tonBlicke.filter(q => richtung(q).dot(r) < .9).slice(-3); Z.tonBlicke.push(b); rueck.push(s.vor); if (rueck.length > 60) rueck.shift(); wieder.length = 0; tinteNeu(); knoepfe(); sichern(); }
+// Für die Bilder beim Abschicken: Ausgekratztes blau, Aufgetragenes orange
+function tonFarbe(an) { for (const id in ton) { const m = netze[id], d = ton[id], c = new Float32Array(d.length * 3).fill(1); if (an) for (let i = 0; i < d.length; i++) { const w = Math.min(1, Math.abs(d[i]) / .5), z = d[i] < 0 ? [.25, .6, 2.1] : [2.1, .95, .2]; for (let x = 0; x < 3; x++) c[i * 3 + x] = 1 + (z[x] - 1) * w; } if (an) m.geometry.setAttribute("color", new THREE.BufferAttribute(c, 3)); else m.geometry.deleteAttribute("color"); m.material.vertexColors = an; m.material.needsUpdate = true; } if (!an) zeigeTechnik(); }
+function tonText() { return M.teile.filter(t => Z.ton[t.id]).map(t => { let a = 0, b = 0; for (const v of ton[t.id]) { a = Math.min(a, v); b = Math.max(b, v); } const z = v => v.toFixed(1).replace(".", ","); return `Geformt (${zoneName(t.id)}): ` + [a < -.05 && `bis ${z(-a)} mm tiefer`, b > .05 && `bis ${z(b)} mm höher`].filter(Boolean).join(", "); }); }
 function faerbe() { for (const t of M.teile) { if (t.farbe) { netze[t.id].material.color.set(Z.farben[t.farbe]); alte[t.id].material.color.set(M.farben.find(f => f.id === t.farbe).wert); } } zeichne(); }
-function zeigeTechnik() { for (const t of M.teile) { if (t.malbar === false) continue; const m = netze[t.id]; if (technikAn && !m.geometry.attributes.color) { const u = m.userData.ruhe, c = new Float32Array(u.length); for (let i = 0; i < u.length; i += 3) c.set(F.technik(t.id, u[i], u[i + 1], u[i + 2]) ? [1.5, .45, .05] : [1, 1, 1], i); m.geometry.setAttribute("color", new THREE.BufferAttribute(c, 3)); } m.material.vertexColors = technikAn; m.material.needsUpdate = true; } zeichne(); }
+function zeigeTechnik() { if (!technikAn) for (const id in ton) netze[id].geometry.deleteAttribute("color"); for (const t of M.teile) { if (t.malbar === false) continue; const m = netze[t.id]; if (technikAn && !m.geometry.attributes.color) { const u = m.userData.ruhe, c = new Float32Array(u.length); for (let i = 0; i < u.length; i += 3) c.set(F.technik(t.id, u[i], u[i + 1], u[i + 2]) ? [1.5, .45, .05] : [1, 1, 1], i); m.geometry.setAttribute("color", new THREE.BufferAttribute(c, 3)); } m.material.vertexColors = technikAn; m.material.needsUpdate = true; } zeichne(); }
 function allesNeu() { forme(netze); faerbe(); tinteNeu(); regler(); farben(); zonen(); knoepfe(); }
 
 // ---------- Tafel ----------
@@ -189,12 +241,49 @@ $("#klappe").onclick = e => { const b = e.currentTarget; b.setAttribute("aria-ex
 // ---------- Notizen ----------
 let offen; function oeffneNotiz(n) { offen = n; stiftBis = performance.now() + 350; $("#notiztext").value = n.text; $("#d_notiz").returnValue = ""; $("#d_notiz").showModal(); }
 $("#d_notiz").addEventListener("close", () => { const t = $("#notiztext").value.trim(); if ($("#d_notiz").returnValue === "weg" || !t) { if (offen.text) merke(); Z.notizen = Z.notizen.filter(n => n !== offen && n.nr !== offen.nr); } else offen.text = t; pins(); knoepfe(); sichern(); zeichne(); });
-function pins() { const b = $("#pins"); while (b.children.length > Z.notizen.length) b.lastChild.remove(); while (b.children.length < Z.notizen.length) b.append(document.createElement("button"));
+function pins() { const b = $("#pins"), l = [...Z.notizen, ...fotos.filter(f => f.p)]; while (b.children.length > l.length) b.lastChild.remove(); while (b.children.length < l.length) b.append(document.createElement("button"));
   const w = vergleich ? innerWidth / 2 : innerWidth, v = new THREE.Vector3();
-  Z.notizen.forEach((n, i) => { const e = b.children[i], q = ort(n.p); v.copy(kamera.position).sub(q.o).normalize(); const vorn = v.dot(q.n) > -.1; v.copy(q.o).project(kamera); e.textContent = n.text || "…"; e.onclick = () => oeffneNotiz(n); e.style.left = (v.x + 1) / 2 * w + (vergleich ? w : 0) + "px"; e.style.top = (1 - v.y) / 2 * hoehe() + "px"; e.style.opacity = vorn ? 1 : .3; }); }
+  l.forEach((n, i) => { const e = b.children[i], q = ort(n.p); v.copy(kamera.position).sub(q.o).normalize(); const vorn = v.dot(q.n) > -.1; v.copy(q.o).project(kamera);
+    if (n.bild) { if (e.dataset.f !== String(n.id)) { e.innerHTML = `<img src="${n.bild}" alt="Foto">`; e.dataset.f = n.id; } e.className = "foto"; e.onclick = () => fotoAuf(n); } else { delete e.dataset.f; e.className = ""; e.textContent = n.text || "…"; e.onclick = () => oeffneNotiz(n); }
+    e.style.left = (v.x + 1) / 2 * w + (vergleich ? w : 0) + "px"; e.style.top = (1 - v.y) / 2 * hoehe() + "px"; e.style.opacity = vorn ? 1 : .3; }); }
+
+// ---------- Fotos: bleiben auf dem Gerät (IndexedDB) und überdauern neue Versionen des Modells ----------
+let fotos = [], foto_ = null, heftet = null;
+const db = new Promise((ja, nein) => { const q = indexedDB.open("entwurfstisch", 1); q.onupgradeneeded = () => q.result.createObjectStore("fotos", { keyPath: "id" }); q.onsuccess = () => ja(q.result); q.onerror = () => nein(q.error); });
+const laden_ = async (art, f) => { const t = (await db).transaction("fotos", art), q = f(t.objectStore("fotos")); return new Promise((ja, nein) => { t.oncomplete = () => ja(q.result); t.onerror = t.onabort = () => nein(t.error); }); };
+const fotoSichern = f => laden_("readwrite", s => s.put(f)).catch(() => toast("Das Foto konnte nicht gespeichert werden. Schick deine Wünsche am besten jetzt ab."));
+async function fotosLaden() { try { fotos = (await laden_("readonly", s => s.getAll())).filter(f => f.modell === M.id).sort((a, b) => a.id - b.id); } catch { fotos = []; } for (const f of fotos) if (f.version !== M.version) { f.p = null; f.version = M.version; fotoSichern(f); } fotoKnopf(); zeichne(); }
+const fotoKnopf = () => { $("#fotos").textContent = fotos.length ? `Fotos (${fotos.length})` : "Fotos"; };
+async function bildAus(blob) { const u = URL.createObjectURL(blob); try { const b = new Image(); b.src = u; await b.decode(); return b; } finally { setTimeout(() => URL.revokeObjectURL(u), 1000); } }
+async function fotoDazu(dateien) { let n = 0; const neu = [...dateien].filter(d => d.type.startsWith("image/") || /\.(heic|jpe?g|png|webp)$/i.test(d.name ?? "")); if (!neu.length) return toast("Das ist kein Bild.");
+  for (const d of neu) { if (fotos.length >= 24) { toast("Mehr als 24 Fotos passen nicht in eine Runde."); break; }
+    try { const b = await bildAus(d), k = Math.min(1, 1600 / Math.max(b.naturalWidth, b.naturalHeight)), c = document.createElement("canvas"); c.width = Math.round(b.naturalWidth * k); c.height = Math.round(b.naturalHeight * k); const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);   // neu gespeichert: Aufnahmeort und andere Metadaten fallen weg
+      const f = { id: Date.now() + n++, modell: M.id, version: M.version, bild: c.toDataURL("image/jpeg", .82), w: c.width, h: c.height, text: "", striche: [], p: null }; fotos.push(f); await fotoSichern(f); } catch { toast("Dieses Bild lässt sich hier nicht öffnen."); } }
+  fotoKnopf(); wand(); if (n === 1) fotoAuf(fotos.at(-1)); else if (n && !$("#d_fotos").open) $("#d_fotos").showModal(); }
+function wand() { $("#wand").innerHTML = fotos.map((f, i) => `<button data-i="${i}"><img src="${f.bild}" alt=""><span>${esc(f.text || "Noch ohne Beschreibung")}</span>${f.p ? `<small>Gehört zu: ${esc(zoneName(f.zone))}</small>` : ""}</button>`).join(""); $$("#wand button").forEach(b => b.onclick = () => fotoAuf(fotos[b.dataset.i])); }
+let fBild; async function fotoAuf(f) { foto_ = f; fBild = new Image(); fBild.src = f.bild; await fBild.decode(); const c = $("#f_bild"); c.width = f.w; c.height = f.h; $("#f_text").value = f.text; fotoMalen(c, f, fBild); $("#f_heften").textContent = f.p ? "Andere Stelle zeigen" : "Stelle am Modell zeigen"; if (!$("#d_foto").open) $("#d_foto").showModal(); }
+function fotoMalen(c, f, b) { const x = c.getContext("2d"), s = Math.max(f.w, f.h) / 1000; x.drawImage(b, 0, 0, f.w, f.h); x.lineCap = x.lineJoin = "round"; for (const [farbe, breite] of [["#fff", 12], [STIFTE.aendern[0], 7]]) { x.strokeStyle = farbe; x.lineWidth = breite * s; for (const l of f.striche) { x.beginPath(); l.forEach(([u, v], i) => x[i ? "lineTo" : "moveTo"](u * f.w, v * f.h)); if (l.length === 1) x.lineTo(l[0][0] * f.w + .1, l[0][1] * f.h); x.stroke(); } } $("#f_strich").disabled = !f.striche.length; }
+{ const c = $("#f_bild"); let l = null, id; const ort2 = e => { const r = c.getBoundingClientRect(); return [+((e.clientX - r.left) / r.width).toFixed(4), +((e.clientY - r.top) / r.height).toFixed(4)]; };
+  c.addEventListener("pointerdown", e => { if (l) return; e.preventDefault(); $("#f_text").blur(); try { c.setPointerCapture(e.pointerId); } catch { } id = e.pointerId; l = [ort2(e)]; foto_.striche.push(l); fotoMalen(c, foto_, fBild); });
+  c.addEventListener("pointermove", e => { if (!l || e.pointerId !== id) return; const q = e.getCoalescedEvents?.() ?? []; for (const p of q.length ? q : [e]) l.push(ort2(p)); fotoMalen(c, foto_, fBild); });
+  for (const n of ["pointerup", "pointercancel"]) c.addEventListener(n, e => { if (l && e.pointerId === id) { l = null; fotoSichern(foto_); } }); c.addEventListener("touchmove", e => e.preventDefault(), { passive: false }); }
+$("#f_text").oninput = e => { foto_.text = e.target.value; clearTimeout(foto_.uhr); const f = foto_, u = setTimeout(() => { delete f.uhr; fotoSichern(f); }, 300); Object.defineProperty(f, "uhr", { value: u, configurable: true, enumerable: false }); };
+$("#f_strich").onclick = () => { foto_.striche.pop(); fotoMalen($("#f_bild"), foto_, fBild); fotoSichern(foto_); };
+$("#d_foto").addEventListener("close", () => { fotoSichern(foto_); wand(); zeichne(); });
+$("#f_fertig").onclick = () => $("#d_foto").close();
+$("#f_weg").onclick = () => { if (!confirm("Dieses Foto entfernen?")) return; const f = foto_; $("#d_foto").close(); fotos = fotos.filter(x => x !== f); setTimeout(() => laden_("readwrite", s => s.delete(f.id)), 50); fotoKnopf(); wand(); zeichne(); };
+$("#f_heften").onclick = () => { heftet = foto_; $("#d_foto").close(); $("#d_fotos").close(); toast("Tippe jetzt auf die Stelle am Modell, die du meinst."); };
+$("#fotos").onclick = () => { wand(); $("#d_fotos").showModal(); }; $("#f_zu").onclick = () => $("#d_fotos").close();
+$("#f_neu").onclick = () => $("#f_datei").click(); $("#f_datei").onchange = e => { fotoDazu(e.target.files); e.target.value = ""; };
+$("#f_einfuegen").onclick = async () => { try { const l = []; for (const i of await navigator.clipboard.read()) { const t = i.types.find(t => t.startsWith("image/")); if (t) l.push(await i.getType(t)); } if (l.length) fotoDazu(l); else toast("Kopiere zuerst ein Bild, zum Beispiel in Safari oder Fotos."); } catch { toast("Kopiere zuerst ein Bild, zum Beispiel in Safari oder Fotos."); } };
+addEventListener("paste", e => { const l = [...e.clipboardData?.files ?? []]; if (l.length && M) { e.preventDefault(); fotoDazu(l); } });
+addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("zieht"); }); addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("zieht"); });
+addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("zieht"); if (M && e.dataTransfer.files.length) fotoDazu(e.dataTransfer.files); });
+async function fotoFertig(f) { const b = new Image(); b.src = f.bild; await b.decode(); const c = document.createElement("canvas"); c.width = f.w; c.height = f.h; fotoMalen(c, f, b); return c.toDataURL("image/jpeg", .82); }
 
 // ---------- Leisten ----------
 $$("[data-werkzeug]").forEach(b => b.onclick = () => { werkzeug = b.dataset.werkzeug; knoepfe(); });
+$$("[data-spitze]").forEach(b => b.onclick = () => { spitze = +b.dataset.spitze; knoepfe(); });
 const schalter = (id, f) => { const b = $(id); b.onclick = () => { const an = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", an); f(an); zeichne(); }; };
 schalter("#vergleich", an => { vergleich = an; $("#teiler").hidden = !an; if (an && $("#klappe").getAttribute("aria-expanded") === "true") $("#klappe").click(); if (!echt) { blick.d = passend(); setzeKamera(); } });
 schalter("#schichten", an => { schicht.value = an ? 1 : 0; if (an && !echt && blick.d > 110) { const z = merkeBlick(); fliege({ ...z, d: 95, ziel: new THREE.Vector3(...z.ziel) }); toast("Näher heran siehst du die Schichten vom Drucken."); } });
@@ -206,7 +295,7 @@ $("#d_karte").addEventListener("close", () => { pxMm = +$("#kartenregler").value
 $("#titel").onclick = () => $("#d_info").showModal();
 $("#leeren").onclick = () => { merke(); grund(); $("#d_info").close(); hinweis(); allesNeu(); sichern(); toast("Zurückgesetzt. Mit „Zurück“ holst du alles wieder."); };
 let tu; function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(tu); tu = setTimeout(() => e.hidden = true, 4200); }
-function grund() { Z.werte = Object.fromEntries(M.regler.map(r => [r.id, r.wert])); Z.farben = Object.fromEntries(M.farben.map(f => [f.id, f.wert])); Z.fertig = {}; Z.striche = []; Z.notizen = []; Z.text = ""; }
+function grund() { Z.werte = Object.fromEntries(M.regler.map(r => [r.id, r.wert])); Z.farben = Object.fromEntries(M.farben.map(f => [f.id, f.wert])); Z.fertig = {}; Z.striche = []; Z.notizen = []; Z.ton = {}; Z.tonBlicke = []; Z.text = ""; tonLaden(); }
 
 // ---------- Abschicken: eine Datei, für Menschen lesbar und mit genauen Daten ----------
 function foto(b, nummern) {
@@ -223,22 +312,26 @@ const richtung = b => new THREE.Vector3(Math.cos(b.el) * Math.sin(b.az), -Math.c
 function sammle() {
   const alles = [...Z.striche, ...Z.notizen].filter(n => n.p || n.punkte.some(Boolean)).sort((a, b) => a.nr - b.nr), g = [];
   for (const n of alles) { const r = richtung(n.blick), t = g.find(q => q.r.dot(r) > .94 && q.blick.d / n.blick.d < 1.5 && n.blick.d / q.blick.d < 1.5) ?? (g.length < 10 ? null : g.at(-1)); if (t) t.n.push(n); else g.push({ r, blick: n.blick, n: [n] }); }
-  const bilder = g.map(q => ({ bild: foto(q.blick, q.n), n: q.n })); const gesamt = foto({ az: -.45, el: .5, d: M.radius * 5.4, ziel: M.mitte }, []);
+  const bilder = g.map(q => ({ bild: foto(q.blick, q.n), n: q.n })); if (Object.keys(Z.ton).length) { tonFarbe(true); for (const b of Z.tonBlicke) bilder.push({ bild: foto(b, []), n: [], ton: true }); tonFarbe(false); }
+  const gesamt = foto({ az: -.45, el: .5, d: M.radius * 5.4, ziel: M.mitte }, []);
   const werte = M.regler.filter(r => Z.werte[r.id] !== r.wert).map(r => `${r.name}: ${zahl(r, r.wert)} → ${zahl(r, Z.werte[r.id])}`), farbig = M.farben.filter(f => Z.farben[f.id] !== f.wert).map(f => `Farbe ${f.name}: ${f.wert} → ${Z.farben[f.id]}`);
-  return { bilder, gesamt, werte: [...werte, ...farbig], fertig: M.zonen.filter(z => Z.fertig[z.id]).map(z => z.name) };
+  return { bilder, gesamt, werte: [...werte, ...farbig, ...tonText()], fertig: M.zonen.filter(z => Z.fertig[z.id]).map(z => z.name) };
 }
 const satz = n => (n.art ? STIFTE[n.art][1] : "Notiz") + ` (${zoneName(n.zone)})` + (n.text ? `: ${n.text}` : "") + (n.technik ? " – berührt eine feste Stelle" : "");
+const fotoSatz = (f, i) => `Foto ${i + 1}${f.p ? ` (${zoneName(f.zone)})` : ""}: ${f.text || "ohne Beschreibung"}`;
 let paket;
+function tonDaten() { const o = {}; for (const id in Z.ton) { const m = netze[id], u = m.userData, d = ton[id], p = [], n = [], w = [], v = new THREE.Vector3(); for (let i = 0; i < d.length; i++) { if (Math.abs(d[i]) < .01) continue; v.fromArray(u.basis, i * 3).applyMatrix4(m.matrixWorld); p.push(+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)); v.fromArray(u.normalen, i * 3); n.push(+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)); w.push(+d[i].toFixed(3)); } o[id] = { ort: p, normale: n, d: w }; } return o; }
 function datei() {
   const mm = p => { if (!p) return null; const q = ort(p); return { ort: q.o.toArray().map(v => +v.toFixed(2)), normale: q.n.toArray().map(v => +v.toFixed(2)), teil: p.teil }; };
-  const d = { format: "entwurfstisch-1", modell: M.id, version: M.version, zeit: new Date().toISOString(), masse: "mm, Z nach oben, vorn = -Y, Lage in der gezeigten Form (werte)", werte: Z.werte, farben: Z.farben, fertig: Object.keys(Z.fertig).filter(k => Z.fertig[k]), text: Z.text,
+  const d = { format: "entwurfstisch-1", modell: M.id, version: M.version, zeit: new Date().toISOString(), masse: "mm, Z nach oben, vorn = -Y, Lage in der gezeigten Form (werte)", werte: Z.werte, farben: Z.farben, fertig: Object.keys(Z.fertig).filter(k => Z.fertig[k]), text: Z.text, ton: tonDaten(), fotos: fotos.map((f, i) => ({ nr: i + 1, text: f.text, zone: f.zone ?? null, markiert: f.striche.length > 0, ...(f.p ? mm(f.p) : {}) })),
     striche: Z.striche.map(s => ({ nr: s.nr, art: s.art, zone: s.zone, technik: s.technik, blick: s.blick, punkte: s.punkte.map(p => p && { ...mm(p), druck: p.d }) })), notizen: Z.notizen.map(n => ({ nr: n.nr, text: n.text, zone: n.zone, technik: n.technik, blick: n.blick, ...mm(n.p) })) };
   const li = a => a.length ? `<ul>${a.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : "<p>Keine</p>";
-  const h = `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Wünsche: ${esc(M.name)}</title><style>body{font:17px/1.5 system-ui;max-width:900px;margin:24px auto;padding:0 16px;color:#1c2b28}img{width:100%;border-radius:12px}</style><h1>Wünsche: ${esc(M.name)}</h1><p>Version ${esc(M.version)}, ${new Date().toLocaleString("de-DE")}</p>${Z.text ? `<p><b>${esc(Z.text)}</b></p>` : ""}<h2>Geänderte Werte</h2>${li(paket.werte)}<h2>Fertig abgehakt</h2>${li(paket.fertig)}<h2>Markierungen</h2>${paket.bilder.map(b => `<img src="${b.bild}" alt="">${`<ul>${b.n.map(n => `<li><b>${n.nr}</b> ${esc(satz(n))}</li>`).join("")}</ul>`}`).join("") || "<p>Keine</p>"}<h2>Gesamtansicht</h2><img src="${paket.gesamt}" alt=""><script type="application/json" id="daten">${JSON.stringify(d).replace(/</g, "\\u003c")}<\/script></html>`;
+  const h = `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Wünsche: ${esc(M.name)}</title><style>body{font:17px/1.5 system-ui;max-width:900px;margin:24px auto;padding:0 16px;color:#1c2b28}img{width:100%;border-radius:12px}</style><h1>Wünsche: ${esc(M.name)}</h1><p>Version ${esc(M.version)}, ${new Date().toLocaleString("de-DE")}</p>${Z.text ? `<p><b>${esc(Z.text)}</b></p>` : ""}<h2>Geänderte Werte</h2>${li(paket.werte)}<h2>Fertig abgehakt</h2>${li(paket.fertig)}<h2>Markierungen</h2>${paket.bilder.map(b => `<img src="${b.bild}" alt="">${b.ton ? "<p>Geformt: blau ist tiefer, orange ist höher.</p>" : `<ul>${b.n.map(n => `<li><b>${n.nr}</b> ${esc(satz(n))}</li>`).join("")}</ul>`}`).join("") || "<p>Keine</p>"}${paket.fotos.length ? "<h2>Fotos und Ideen</h2>" + paket.fotos.map((x, i) => `<img class="foto" src="${x.bild}" alt=""><p>${esc(fotoSatz(x.f, i))}</p>`).join("") : ""}<h2>Gesamtansicht</h2><img src="${paket.gesamt}" alt=""><script type="application/json" id="daten">${JSON.stringify(d).replace(/</g, "\\u003c")}<\/script></html>`;
   const t = new Date(), z = n => String(n).padStart(2, "0"); return new File([h], `Wuensche_${M.id}_${M.version}_${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}_${z(t.getHours())}${z(t.getMinutes())}.html`, { type: "text/html" });
 }
-$("#senden").onclick = () => { paket = sammle(); const l = [...paket.werte, ...(paket.fertig.length ? ["Fertig: " + paket.fertig.join(", ")] : [])];
-  $("#s_liste").innerHTML = (l.length ? `<ul>${l.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : "") + (paket.bilder.map(b => `<figure><img src="${b.bild}" alt="Ansicht mit Markierungen"><figcaption>${b.n.map(n => `<b>${n.nr}</b> ${esc(satz(n))}`).join("<br>")}</figcaption></figure>`).join("") || (l.length ? "" : "<p>Du hast noch nichts gemalt oder geändert. Du kannst trotzdem etwas dazuschreiben.</p>"));
+$("#senden").onclick = async () => { paket = sammle(); paket.fotos = await Promise.all(fotos.map(async f => ({ bild: await fotoFertig(f), f }))); const l = [...paket.werte, ...(paket.fertig.length ? ["Fertig: " + paket.fertig.join(", ")] : [])];
+  $("#s_liste").innerHTML = (l.length ? `<ul>${l.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : "") + (paket.bilder.map(b => `<figure><img src="${b.bild}" alt="Ansicht mit Markierungen"><figcaption>${b.ton ? "Geformt: blau ist tiefer, orange ist höher." : b.n.map(n => `<b>${n.nr}</b> ${esc(satz(n))}`).join("<br>")}</figcaption></figure>`).join("") || (l.length || paket.fotos.length ? "" : "<p>Du hast noch nichts gemalt oder geändert. Du kannst trotzdem etwas dazuschreiben.</p>"));
+  $("#s_liste").insertAdjacentHTML("beforeend", paket.fotos.map((x, i) => `<figure><img src="${x.bild}" alt="Foto"><figcaption>${esc(fotoSatz(x.f, i))}</figcaption></figure>`).join(""));
   $("#s_text").value = Z.text; $("#s_teilen").hidden = !navigator.canShare?.({ files: [new File(["x"], "x.html", { type: "text/html" })] }); $("#s_datei").classList.toggle("haupt", $("#s_teilen").hidden); $("#d_senden").showModal(); };
 $("#s_text").oninput = e => { Z.text = e.target.value; sichern(); };
 $("#s_teilen").onclick = async () => { try { await navigator.share({ files: [datei()], title: `Wünsche: ${M.name}` }); $("#d_senden").close(); toast("Fertig. Deine Wünsche bleiben auch hier gespeichert."); } catch (e) { if (e.name !== "AbortError") toast("Teilen hat nicht geklappt. Nimm „Als Datei sichern“."); } };
@@ -249,6 +342,7 @@ $("#d_senden").addEventListener("close", zeichne);
 function groesse() { renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight, false); if (echt) blick.d = hoehe() / pxMm / (2 * halb); if (M) setzeKamera(); }
 addEventListener("resize", () => { groesse(); if (M && !echt) { blick.d = passend(); setzeKamera(); } });
 function bild() { requestAnimationFrame(bild); if (!neuZeichnen || !M) return; neuZeichnen = false;
+  if (tonOffen.size) tonZeichnen();
   if (strich?.offen) { strich.offen = false; band(strich.m, strich.o); }
   const w = innerWidth, h = hoehe(), t = vergleich ? w / 2 : w; kamera.aspect = t / h; kamera.updateProjectionMatrix(); renderer.setScissorTest(vergleich);
   if (vergleich) { renderer.setViewport(0, 0, t, h); renderer.setScissor(0, 0, t, h); vorher.visible = true; jetzt.visible = tinte.visible = false; renderer.render(szene, kamera); vorher.visible = false; jetzt.visible = tinte.visible = true; renderer.setViewport(t, 0, t, h); renderer.setScissor(t, 0, t, h); } else renderer.setViewport(0, 0, w, h);
@@ -262,11 +356,11 @@ async function starte() {
   $("#laden").hidden = false; const pfad = `modelle/${e.id}/`, m = await (await fetch(pfad + "modell.json", { cache: "no-store" })).json(); m.id = e.id;
   F = await import(`./${pfad}form.js?v=${m.version}`); M = m; roh = await F.lade(hole(pfad));
   baue(jetzt, netze); baue(vorher, alte); grund(); schluessel = `et_${M.id}_${M.version}`;
-  forme(netze); const alt = localStorage.getItem(schluessel); if (alt) try { Object.assign(Z, JSON.parse(alt)); } catch { }
+  forme(netze); const alt = localStorage.getItem(schluessel); if (alt) try { Object.assign(Z, JSON.parse(alt)); tonLaden(); } catch { }
   for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k.startsWith(`et_${M.id}_`) && k !== schluessel) localStorage.removeItem(k); }
   forme(alte, true); allesNeu(); blick.ziel.set(...M.mitte); groesse(); blick.d = passend(); setzeKamera();
   $("#titel b").textContent = $("#i_titel").textContent = M.name; $("#titel small").textContent = $("#i_unter").textContent = M.versionName; $("#i_neu").innerHTML = M.neu.map(t => `<li>${esc(t)}</li>`).join("");
-  if (innerWidth < 900) $("#klappe").click(); $("#laden").hidden = true; bild(); if (!alt) $("#d_info").showModal();
+  fotosLaden(); if (innerWidth < 900) $("#klappe").click(); $("#laden").hidden = true; bild(); if (!alt) $("#d_info").showModal();
 }
 starte().catch(e => { console.error(e); $("#laden").hidden = false; $("#laden").textContent = "Das Modell konnte nicht geladen werden. Lade die Seite bitte neu."; });
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { });   // nur für offline, die App läuft auch ohne
