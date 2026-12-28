@@ -1,5 +1,6 @@
 # Modelle, Wünsche und Bilder gehören nie in dieses öffentliche Repo
 modelle/
+zugang.txt
 wuensche/
 *.stl
 *.3mf

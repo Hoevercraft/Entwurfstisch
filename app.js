@@ -53,7 +53,7 @@ leinwand.addEventListener("pointerdown", e => {
   const stift = e.pointerType === "pen" || (e.pointerType === "mouse" && e.button === 0) || (fingerMalt && e.pointerType === "touch" && !finger.size);
   if (e.pointerType === "touch" && !fingerMalt && (strich || performance.now() < stiftBis)) return;   // Handballen
   try { leinwand.setPointerCapture(e.pointerId); } catch { }
-  if (heftet) { const h = treffer(e); if (h) { Object.assign(heftet, { p: { teil: h.teil, f: h.f, b: h.b }, zone: h.zone }); fotoSichern(heftet); heftet = null; stiftBis = performance.now() + 350; $("#toast").hidden = true; zeichne(); return; } }
+  if (heftet) { const h = treffer(e); if (h) { Object.assign(heftet, { p: { teil: h.teil, f: h.f, b: h.b }, zone: h.zone }); sichern(); fotoSichern(heftet); heftet = null; stiftBis = performance.now() + 350; $("#toast").hidden = true; zeichne(); return; } }
   if (stift) { const h = treffer(e); if (h) { finger.clear(); beginne(e, h); return; } if (e.pointerType === "pen") return; }   // der Stift dreht nie
   if (strich?.id !== undefined && fingerMalt) { brichAb(); }
   finger.set(e.pointerId, [e.clientX, e.clientY]);
@@ -152,12 +152,11 @@ function lese(t) { JSON.parse(t).forEach((v, i) => { Z[FELDER[i]] = v; }); tonLa
 $("#zurueck").onclick = () => { if (rueck.length) { wieder.push(schnappschuss()); lese(rueck.pop()); } };
 $("#vor").onclick = () => { if (wieder.length) { rueck.push(schnappschuss()); lese(wieder.pop()); } };
 function knoepfe() { $("#zurueck").disabled = !rueck.length; $("#vor").disabled = !wieder.length; $$("[data-werkzeug]").forEach(b => b.setAttribute("aria-pressed", b.dataset.werkzeug === werkzeug)); $("#spitze").hidden = !(werkzeug in FORMEN); $$("[data-spitze]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.spitze === spitze)); }
-let schluessel, uhr; const sichern = () => { clearTimeout(uhr); uhr = setTimeout(speichere, 250); };
+let schluessel, uhr; const sichern = () => { clearTimeout(uhr); Z.offen = true; uhr = setTimeout(speichere, 250); };
 function speichere() { if (!schluessel) return; try { localStorage.setItem(schluessel, JSON.stringify(Z)); } catch { toast("Der Speicher ist voll. Schick deine Wünsche am besten jetzt ab."); } }
 addEventListener("pagehide", speichere); addEventListener("visibilitychange", () => document.hidden && speichere());
 
 // ---------- Modell ----------
-const hole = pfad => async (n, art) => { const r = await fetch(pfad + n + "?v=" + (M?.version ?? Date.now())); if (!r.ok) throw new Error(n); return art === "json" ? r.json() : art === "f32" ? new Float32Array(await r.arrayBuffer()) : new Uint32Array(await r.arrayBuffer()); };
 function stoff(farbe) {
   const m = new THREE.MeshStandardMaterial({ color: farbe, roughness: .92 });
   m.onBeforeCompile = s => { s.uniforms.uSchicht = schicht;
@@ -197,11 +196,11 @@ function formeWeiter(e, h) {
   h ??= treffer(e); if (!h || gesperrt(h.zone) || !ton[h.teil]) return; strich.x = e.clientX; strich.y = e.clientY; strich.druck = e.pressure;
   const druck = e.pointerType === "pen" ? Math.min(1, Math.max(.03, e.pressure)) : .45, m = netze[h.teil], u = m.userData, n = roh.netze[h.teil], d = ton[h.teil], S = strich.start[h.teil] ??= d.slice();
   const q = ort(h), k = 1 / m.scale.x, c = m.worldToLocal(q.o.clone()), r = spitze * k, r2 = r * r, P = m.geometry.attributes.position.array, N = u.normalen, rn = q.n, R = u.ruhe, art = strich.ton, soll = Math.min(2.6, spitze * .95) * druck ** 1.35;
-  const { ab, l } = art === "glaetten" ? nachbar(h.teil) : {}, neu = []; let stoss = 0;
+  const { ab, l } = art === "glaetten" ? nachbar(h.teil) : {}, neu = [], zu = Object.values(Z.fertig).some(Boolean); let stoss = 0;
   for (let i = 0; i < n.tief.length; i++) {
     const x = P[i * 3] - c.x, y = P[i * 3 + 1] - c.y, z = P[i * 3 + 2] - c.z, a = x * x + y * y + z * z; if (a > r2) continue;
     if (N[i * 3] * rn.x + N[i * 3 + 1] * rn.y + N[i * 3 + 2] * rn.z < -.1) continue;                    // nicht durch dünne Stellen greifen
-    if (Z.fertig.gesicht || Z.fertig.katze || Z.fertig.bett) if (gesperrt(F.zone(h.teil, R[i * 3], R[i * 3 + 1], R[i * 3 + 2]))) continue;
+    if (zu && gesperrt(F.zone(h.teil, R[i * 3], R[i * 3 + 1], R[i * 3 + 2]))) continue;
     const w = (1 - a / r2) ** 2; let v = d[i];
     if (art === "kratzen") v = Math.min(v, S[i] - soll * w); else if (art === "auftragen") v = Math.max(v, S[i] + soll * w); else if (art === "holen") v -= v * w * Math.min(1, druck * 1.2);
     else { let gx = 0, gy = 0, gz = 0; const o = ab[i], b = ab[i + 1]; for (let j = o; j < b; j++) { const t = l[j] * 3; gx += P[t]; gy += P[t + 1]; gz += P[t + 2]; } const c2 = b - o || 1; v += ((gx / c2 - P[i * 3]) * N[i * 3] + (gy / c2 - P[i * 3 + 1]) * N[i * 3 + 1] + (gz / c2 - P[i * 3 + 2]) * N[i * 3 + 2]) / k * w * Math.min(.9, .25 + druck); }
@@ -252,26 +251,26 @@ let fotos = [], foto_ = null, heftet = null;
 const db = new Promise((ja, nein) => { const q = indexedDB.open("entwurfstisch", 1); q.onupgradeneeded = () => q.result.createObjectStore("fotos", { keyPath: "id" }); q.onsuccess = () => ja(q.result); q.onerror = () => nein(q.error); });
 const laden_ = async (art, f) => { const t = (await db).transaction("fotos", art), q = f(t.objectStore("fotos")); return new Promise((ja, nein) => { t.oncomplete = () => ja(q.result); t.onerror = t.onabort = () => nein(t.error); }); };
 const fotoSichern = f => laden_("readwrite", s => s.put(f)).catch(() => toast("Das Foto konnte nicht gespeichert werden. Schick deine Wünsche am besten jetzt ab."));
-async function fotosLaden() { try { fotos = (await laden_("readonly", s => s.getAll())).filter(f => f.modell === M.id).sort((a, b) => a.id - b.id); } catch { fotos = []; } for (const f of fotos) if (f.version !== M.version) { f.p = null; f.version = M.version; fotoSichern(f); } fotoKnopf(); zeichne(); }
+async function fotosLaden() { const id = M.id; let l = []; try { l = (await laden_("readonly", s => s.getAll())).filter(f => f.modell === id).sort((a, b) => a.id - b.id); } catch { } if (M.id !== id) return; fotos = l; for (const f of fotos) if (f.version !== M.version) { f.p = null; f.version = M.version; fotoSichern(f); } fotoKnopf(); zeichne(); }
 const fotoKnopf = () => { $("#fotos").textContent = fotos.length ? `Fotos (${fotos.length})` : "Fotos"; };
 async function bildAus(blob) { const u = URL.createObjectURL(blob); try { const b = new Image(); b.src = u; await b.decode(); return b; } finally { setTimeout(() => URL.revokeObjectURL(u), 1000); } }
 async function fotoDazu(dateien) { let n = 0; const neu = [...dateien].filter(d => d.type.startsWith("image/") || /\.(heic|jpe?g|png|webp)$/i.test(d.name ?? "")); if (!neu.length) return toast("Das ist kein Bild.");
   for (const d of neu) { if (fotos.length >= 24) { toast("Mehr als 24 Fotos passen nicht in eine Runde."); break; }
     try { const b = await bildAus(d), k = Math.min(1, 1600 / Math.max(b.naturalWidth, b.naturalHeight)), c = document.createElement("canvas"); c.width = Math.round(b.naturalWidth * k); c.height = Math.round(b.naturalHeight * k); const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);   // neu gespeichert: Aufnahmeort und andere Metadaten fallen weg
-      const f = { id: Date.now() + n++, modell: M.id, version: M.version, bild: c.toDataURL("image/jpeg", .82), w: c.width, h: c.height, text: "", striche: [], p: null }; fotos.push(f); await fotoSichern(f); } catch { toast("Dieses Bild lässt sich hier nicht öffnen."); } }
+      const f = { id: Date.now() + n++, modell: M.id, version: M.version, bild: c.toDataURL("image/jpeg", .82), w: c.width, h: c.height, text: "", striche: [], p: null }; fotos.push(f); sichern(); await fotoSichern(f); } catch { toast("Dieses Bild lässt sich hier nicht öffnen."); } }
   fotoKnopf(); wand(); if (n === 1) fotoAuf(fotos.at(-1)); else if (n && !$("#d_fotos").open) $("#d_fotos").showModal(); }
 function wand() { $("#wand").innerHTML = fotos.map((f, i) => `<button data-i="${i}"><img src="${f.bild}" alt=""><span>${esc(f.text || "Noch ohne Beschreibung")}</span>${f.p ? `<small>Gehört zu: ${esc(zoneName(f.zone))}</small>` : ""}</button>`).join(""); $$("#wand button").forEach(b => b.onclick = () => fotoAuf(fotos[b.dataset.i])); }
 let fBild; async function fotoAuf(f) { foto_ = f; fBild = new Image(); fBild.src = f.bild; await fBild.decode(); const c = $("#f_bild"); c.width = f.w; c.height = f.h; $("#f_text").value = f.text; fotoMalen(c, f, fBild); $("#f_heften").textContent = f.p ? "Andere Stelle zeigen" : "Stelle am Modell zeigen"; if (!$("#d_foto").open) $("#d_foto").showModal(); }
 function fotoMalen(c, f, b) { const x = c.getContext("2d"), s = Math.max(f.w, f.h) / 1000; x.drawImage(b, 0, 0, f.w, f.h); x.lineCap = x.lineJoin = "round"; for (const [farbe, breite] of [["#fff", 12], [STIFTE.aendern[0], 7]]) { x.strokeStyle = farbe; x.lineWidth = breite * s; for (const l of f.striche) { x.beginPath(); l.forEach(([u, v], i) => x[i ? "lineTo" : "moveTo"](u * f.w, v * f.h)); if (l.length === 1) x.lineTo(l[0][0] * f.w + .1, l[0][1] * f.h); x.stroke(); } } $("#f_strich").disabled = !f.striche.length; }
 { const c = $("#f_bild"); let l = null, id; const ort2 = e => { const r = c.getBoundingClientRect(); return [+((e.clientX - r.left) / r.width).toFixed(4), +((e.clientY - r.top) / r.height).toFixed(4)]; };
-  c.addEventListener("pointerdown", e => { if (l) return; e.preventDefault(); $("#f_text").blur(); try { c.setPointerCapture(e.pointerId); } catch { } id = e.pointerId; l = [ort2(e)]; foto_.striche.push(l); fotoMalen(c, foto_, fBild); });
+  c.addEventListener("pointerdown", e => { if (l) return; e.preventDefault(); $("#f_text").blur(); try { c.setPointerCapture(e.pointerId); } catch { } id = e.pointerId; l = [ort2(e)]; foto_.striche.push(l); sichern(); fotoMalen(c, foto_, fBild); });
   c.addEventListener("pointermove", e => { if (!l || e.pointerId !== id) return; const q = e.getCoalescedEvents?.() ?? []; for (const p of q.length ? q : [e]) l.push(ort2(p)); fotoMalen(c, foto_, fBild); });
   for (const n of ["pointerup", "pointercancel"]) c.addEventListener(n, e => { if (l && e.pointerId === id) { l = null; fotoSichern(foto_); } }); c.addEventListener("touchmove", e => e.preventDefault(), { passive: false }); }
-$("#f_text").oninput = e => { foto_.text = e.target.value; clearTimeout(foto_.uhr); const f = foto_, u = setTimeout(() => { delete f.uhr; fotoSichern(f); }, 300); Object.defineProperty(f, "uhr", { value: u, configurable: true, enumerable: false }); };
-$("#f_strich").onclick = () => { foto_.striche.pop(); fotoMalen($("#f_bild"), foto_, fBild); fotoSichern(foto_); };
+$("#f_text").oninput = e => { foto_.text = e.target.value; sichern(); clearTimeout(foto_.uhr); const f = foto_, u = setTimeout(() => { delete f.uhr; fotoSichern(f); }, 300); Object.defineProperty(f, "uhr", { value: u, configurable: true, enumerable: false }); };
+$("#f_strich").onclick = () => { foto_.striche.pop(); sichern(); fotoMalen($("#f_bild"), foto_, fBild); fotoSichern(foto_); };
 $("#d_foto").addEventListener("close", () => { fotoSichern(foto_); wand(); zeichne(); });
 $("#f_fertig").onclick = () => $("#d_foto").close();
-$("#f_weg").onclick = () => { if (!confirm("Dieses Foto entfernen?")) return; const f = foto_; $("#d_foto").close(); fotos = fotos.filter(x => x !== f); setTimeout(() => laden_("readwrite", s => s.delete(f.id)), 50); fotoKnopf(); wand(); zeichne(); };
+$("#f_weg").onclick = () => { if (!confirm("Dieses Foto entfernen?")) return; const f = foto_; $("#d_foto").close(); fotos = fotos.filter(x => x !== f); sichern(); setTimeout(() => laden_("readwrite", s => s.delete(f.id)), 50); fotoKnopf(); wand(); zeichne(); };
 $("#f_heften").onclick = () => { heftet = foto_; $("#d_foto").close(); $("#d_fotos").close(); toast("Tippe jetzt auf die Stelle am Modell, die du meinst."); };
 $("#fotos").onclick = () => { wand(); $("#d_fotos").showModal(); }; $("#f_zu").onclick = () => $("#d_fotos").close();
 $("#f_neu").onclick = () => $("#f_datei").click(); $("#f_datei").onchange = e => { fotoDazu(e.target.files); e.target.value = ""; };
@@ -334,8 +333,9 @@ $("#senden").onclick = async () => { paket = sammle(); paket.fotos = await Promi
   $("#s_liste").insertAdjacentHTML("beforeend", paket.fotos.map((x, i) => `<figure><img src="${x.bild}" alt="Foto"><figcaption>${esc(fotoSatz(x.f, i))}</figcaption></figure>`).join(""));
   $("#s_text").value = Z.text; $("#s_teilen").hidden = !navigator.canShare?.({ files: [new File(["x"], "x.html", { type: "text/html" })] }); $("#s_datei").classList.toggle("haupt", $("#s_teilen").hidden); $("#d_senden").showModal(); };
 $("#s_text").oninput = e => { Z.text = e.target.value; sichern(); };
-$("#s_teilen").onclick = async () => { try { await navigator.share({ files: [datei()], title: `Wünsche: ${M.name}` }); $("#d_senden").close(); toast("Fertig. Deine Wünsche bleiben auch hier gespeichert."); } catch (e) { if (e.name !== "AbortError") toast("Teilen hat nicht geklappt. Nimm „Als Datei sichern“."); } };
-$("#s_datei").onclick = () => { const f = datei(), a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast("Datei gesichert."); };
+$("#s_teilen").onclick = async () => { try { await navigator.share({ files: [datei()], title: `Wünsche: ${M.name}` }); abgeschickt(); $("#d_senden").close(); toast("Fertig. Deine Wünsche bleiben auch hier gespeichert."); } catch (e) { if (e.name !== "AbortError") toast("Teilen hat nicht geklappt. Nimm „Als Datei sichern“."); } };
+$("#s_datei").onclick = () => { const f = datei(), a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); abgeschickt(); toast("Datei gesichert."); };
+function abgeschickt() { clearTimeout(uhr); Z.offen = false; Z.geschickt = true; speichere(); }
 $("#d_senden").addEventListener("close", zeichne);
 
 // ---------- Schleife ----------
@@ -348,19 +348,84 @@ function bild() { requestAnimationFrame(bild); if (!neuZeichnen || !M) return; n
   if (vergleich) { renderer.setViewport(0, 0, t, h); renderer.setScissor(0, 0, t, h); vorher.visible = true; jetzt.visible = tinte.visible = false; renderer.render(szene, kamera); vorher.visible = false; jetzt.visible = tinte.visible = true; renderer.setViewport(t, 0, t, h); renderer.setScissor(t, 0, t, h); } else renderer.setViewport(0, 0, w, h);
   renderer.render(szene, kamera); pins(); }
 
-async function starte() {
-  const liste = await (await fetch("modelle/index.json", { cache: "no-store" })).json().catch(() => []), wahl = new URLSearchParams(location.search).get("m");
-  $("#laden").hidden = true; if (!liste.length) { $("#leer").hidden = false; return; }
-  const e = liste.find(m => m.id === wahl) ?? (liste.length === 1 ? liste[0] : null);
-  if (!e) { $("#auswahl div").innerHTML = liste.map(m => `<button data-m="${esc(m.id)}">${esc(m.name)}</button>`).join(""); $("#auswahl").hidden = false; $$("#auswahl button").forEach(b => b.onclick = () => { location.search = "?m=" + encodeURIComponent(b.dataset.m); }); return; }
-  $("#laden").hidden = false; const pfad = `modelle/${e.id}/`, m = await (await fetch(pfad + "modell.json", { cache: "no-store" })).json(); m.id = e.id;
-  F = await import(`./${pfad}form.js?v=${m.version}`); M = m; roh = await F.lade(hole(pfad));
-  baue(jetzt, netze); baue(vorher, alte); grund(); schluessel = `et_${M.id}_${M.version}`;
-  forme(netze); const alt = localStorage.getItem(schluessel); if (alt) try { Object.assign(Z, JSON.parse(alt)); tonLaden(); } catch { }
-  for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k.startsWith(`et_${M.id}_`) && k !== schluessel) localStorage.removeItem(k); }
-  forme(alte, true); allesNeu(); blick.ziel.set(...M.mitte); groesse(); blick.d = passend(); setzeKamera();
-  $("#titel b").textContent = $("#i_titel").textContent = M.name; $("#titel small").textContent = $("#i_unter").textContent = M.versionName; $("#i_neu").innerHTML = M.neu.map(t => `<li>${esc(t)}</li>`).join("");
-  fotosLaden(); if (innerWidth < 900) $("#klappe").click(); $("#laden").hidden = true; bild(); if (!alt) $("#d_info").showModal();
+// ---------- Tür: Modelle liegen online nur verschlüsselt. Der Code steht im Link hinter #, dieser Teil geht nie an den Server ----------
+const LOKAL = ["localhost", "127.0.0.1"].includes(location.hostname), bytes = t => new TextEncoder().encode(t);
+const codeAus = t => { const c = String(t ?? "").split("#").pop().toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1"); return c.length === 25 ? c : ""; };
+const huebsch = c => c.match(/.{5}/g).join("-");
+class FalscherCode extends Error { }
+async function tresor(code) {
+  const roh = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: bytes("entwurfstisch-tuer-1"), iterations: 100000 }, await crypto.subtle.importKey("raw", bytes(code), "PBKDF2", false, ["deriveBits"]), 512));
+  const aes = await crypto.subtle.importKey("raw", roh.slice(0, 32), "AES-CBC", false, ["decrypt"]), mac = await crypto.subtle.importKey("raw", roh.slice(32), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  return async (name, b) => { const n = b.length - 32, kopf = bytes(name + "\0"), p = new Uint8Array(kopf.length + Math.max(n, 0)); if (n < 32) throw new Error("Unvollständig: " + name); p.set(kopf); p.set(b.subarray(0, n), kopf.length);
+    if (!await crypto.subtle.verify("HMAC", mac, b.subarray(n), p)) throw new FalscherCode(name);
+    return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-CBC", iv: b.subarray(0, 16) }, aes, b.subarray(16, n))); };
 }
-starte().catch(e => { console.error(e); $("#laden").hidden = false; $("#laden").textContent = "Das Modell konnte nicht geladen werden. Lade die Seite bitte neu."; });
+const lies = async (pfad, o) => { const r = await fetch(pfad, o); if (!r.ok) throw Object.assign(new Error(pfad), { status: r.status }); return new Uint8Array(await r.arrayBuffer()); };
+const alsTyp = (b, art) => art === "json" ? JSON.parse(new TextDecoder().decode(b)) : new (art === "f32" ? Float32Array : Uint32Array)(b.slice().buffer);
+async function modul(b) { const u = URL.createObjectURL(new Blob([b], { type: "text/javascript" })); try { return await import(u); } finally { URL.revokeObjectURL(u); } }
+
+// Woher Modelle kommen: online aus verschlüsselten Paketen, beim Entwickeln direkt aus modelle/
+const offenLokal = async () => ({ liste: await Promise.all(alsTyp(await lies("modelle/index.json", { cache: "no-store" }), "json").map(async e => { const m = alsTyp(await lies(`modelle/${e.id}/modell.json`, { cache: "no-store" }), "json"); return { ...e, version: m.version, versionName: m.versionName, farben: m.farben.map(f => f.wert) }; })),
+  oeffne: async e => n => lies(`modelle/${e.id}/${n}`, { cache: "no-store" }) });
+async function ausTresor(auf, index) {
+  return { liste: alsTyp(await auf("index.bin", index), "json"), oeffne: async e => {
+    const z = await auf(e.datei, await lies("daten/" + e.datei)), p = new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+    const k = new DataView(p.buffer).getUint32(0, true), v = alsTyp(p.subarray(4, 4 + k), "json"); return async n => { if (!v[n]) throw new Error("Fehlt im Paket: " + n); const [o, l] = v[n]; return p.subarray(4 + k + o, 4 + k + o + l); }; } };
+}
+
+let quelle, index;
+async function versuche(code) { if (!code) return false; try { quelle = await ausTresor(await tresor(code), index); } catch (e) { if (e instanceof FalscherCode) return false; throw e; }
+  localStorage.setItem("tisch_code", code); history.replaceState(null, "", location.pathname + "#" + huebsch(code)); return true; }   // Code bleibt in der Adresse, damit er beim Ablegen auf dem Home-Bildschirm mitkommt
+async function starte() {
+  $("#laden").hidden = false; $("#tuer").hidden = true;
+  try { index = await lies("daten/index.bin", { cache: "no-store" }); } catch (e) { if (!LOKAL || e.status !== 404) throw e; quelle = await offenLokal(); return tisch(); }
+  const gemerkt = localStorage.getItem("tisch_code"), link = codeAus(location.hash);
+  if (await versuche(link) || (gemerkt !== link && await versuche(codeAus(gemerkt)))) return tisch();
+  $("#laden").hidden = true; $("#tuer").hidden = false; $("#t_fehler").textContent = link || gemerkt ? "Dieser Link gilt nicht mehr oder ist unvollständig. Frag nach dem aktuellen Link." : "";
+}
+$("#tuer").onsubmit = async e => { e.preventDefault(); const c = codeAus($("#t_code").value); if (!c) { $("#t_fehler").textContent = "Der Code hat 25 Zeichen. Prüf bitte, ob alles da ist."; return; }
+  try { if (await versuche(c)) { $("#t_code").value = ""; $("#t_code").blur(); $("#tuer").hidden = true; await tisch(); } else $("#t_fehler").textContent = "Der Code passt nicht. Prüf ihn bitte noch einmal."; } catch (f) { panne(f); } };
+addEventListener("hashchange", () => { if (!quelle && index) starte().catch(panne); });
+$("#abmelden").onclick = async () => { if (!confirm("Auf diesem Gerät abmelden? Danach brauchst du wieder den Link. Deine Entwürfe bleiben hier gespeichert.")) return; speichere(); localStorage.removeItem("tisch_code"); await self.caches?.delete("entwurfstisch"); history.replaceState(null, "", location.pathname); location.reload(); };
+
+// ---------- Tisch: zwischen Modellen springen. Entwurf, Fotos und „Zurück“ gehören zum jeweiligen Modell ----------
+const geladen = new Map(); let liste = [], gang = 0;
+async function tisch() {
+  liste = quelle.liste; aufraeumen(); $("#modelle").hidden = liste.length < 2; $("#abmelden").hidden = !index;
+  if (!liste.length) { $("#laden").hidden = true; $("#leer").hidden = false; return; }
+  const e = liste.length === 1 ? liste[0] : liste.find(m => m.id === localStorage.getItem("tisch_letztes")); if (e) return oeffne(e.id); $("#laden").hidden = true; karten();
+}
+async function aufraeumen() { try { const c = await caches.open("entwurfstisch"); for (const k of await c.keys()) { const p = new URL(k.url).pathname; if (/\/modelle\//.test(p) || (/\/daten\//.test(p) && !p.endsWith("/index.bin") && !liste.some(m => p.endsWith("/" + m.datei)))) await c.delete(k); } } catch { } }
+function stand(m) { const k = `et_${m.id}_`, s = localStorage.getItem(k + m.version); if (!s) return Object.keys(localStorage).some(x => x.startsWith(k)) ? "Neue Version" : "Neu"; try { const z = JSON.parse(s); return z.offen ? "Noch nicht abgeschickt" : z.geschickt ? "Abgeschickt" : "Noch nichts geändert"; } catch { return ""; } }
+function karten() {
+  if (M) { speichere(); vorschau(); }
+  $("#t_karten").innerHTML = liste.map(m => { const b = localStorage.getItem("tisch_bild_" + m.id); return `<button data-m="${esc(m.id)}" aria-current="${m.id === M?.id}">${b?.startsWith("data:image/jpeg") ? `<img src="${esc(b)}" alt="">` : `<i>${m.farben.slice(0, 3).map(f => `<b style="background:${esc(f)}"></b>`).join("")}</i>`}<strong>${esc(m.name)}</strong><span>${esc(m.versionName)}</span><small>${stand(m)}</small></button>`; }).join("");
+  $$("#t_karten button").forEach(b => b.onclick = () => { $("#d_tisch").close(); if (b.dataset.m !== M?.id) oeffne(b.dataset.m).catch(panne); }); if (!$("#d_tisch").open) $("#d_tisch").showModal();
+}
+$("#modelle").onclick = karten; $("#d_tisch").addEventListener("cancel", e => { if (!M) e.preventDefault(); });
+function vorschau() { const b = new Image(), id = M.id; b.src = foto({ az: -.45, el: .5, d: M.radius * 5.4, ziel: M.mitte }, []); const c = document.createElement("canvas"); c.width = 360; c.height = 270;
+  b.decode().then(() => { c.getContext("2d").drawImage(b, 0, 0, 360, 270); const u = c.toDataURL("image/jpeg", .8); try { localStorage.setItem("tisch_bild_" + id, u); } catch { } const i = $(`#t_karten [data-m="${id}"]`)?.firstElementChild; if (i) { const n = new Image(); n.alt = ""; n.src = u; i.replaceWith(n); } }).catch(() => { }); }
+
+function verlasse() { // alles vom bisherigen Modell sichern und wegräumen
+  clearTimeout(uhr); speichere(); schluessel = null; const g = geladen.get(M.id); g.rueck = rueck.splice(0); g.wieder = wieder.splice(0);
+  for (const id of ["#vergleich", "#schichten", "#technik", "#finger"]) if ($(id).getAttribute("aria-pressed") === "true") $(id).click(); if (echt) echteGroesse(false);
+  cancelAnimationFrame(flug); strich = heftet = null; finger.clear(); tonOffen.clear(); fotos = []; $("#pins").replaceChildren(); $("#toast").hidden = true; hinweis();
+  for (const m of [...jetzt.children, ...vorher.children, ...tinte.children]) { m.geometry.dispose(); if (m.parent !== tinte) m.material.dispose(); m.removeFromParent(); }
+  for (const o of [netze, alte, ton, nachbarn]) for (const k in o) delete o[k];
+}
+async function oeffne(id) {
+  const lauf = ++gang, e = liste.find(m => m.id === id); $("#laden").textContent = "Modell wird geladen …"; $("#laden").hidden = false;
+  let g = geladen.get(id);
+  if (!g) { const hol = await quelle.oeffne(e), m = alsTyp(await hol("modell.json"), "json"); m.id = id; const f = await modul(await hol("form.js")); g = { M: m, F: f, roh: await f.lade(async (n, art) => alsTyp(await hol(n), art)), rueck: [], wieder: [] }; }
+  if (lauf !== gang) return; if (M) verlasse(); geladen.set(id, g); ({ M, F, roh } = g); rueck.push(...g.rueck); wieder.push(...g.wieder);
+  baue(jetzt, netze); baue(vorher, alte); Object.assign(Z, { nr: 1, offen: false, geschickt: false }); grund(); schluessel = `et_${M.id}_${M.version}`;
+  forme(netze); const alt = localStorage.getItem(schluessel); if (alt) try { const z = JSON.parse(alt); z.offen ??= !!(z.striche.length || z.notizen.length || Object.keys(z.ton ?? {}).length || M.regler.some(r => z.werte[r.id] !== r.wert) || M.farben.some(f => z.farben[f.id] !== f.wert)); Object.assign(Z, z); tonLaden(); } catch { }
+  for (const k of Object.keys(localStorage)) if (k.startsWith(`et_${M.id}_`) && k !== schluessel) localStorage.removeItem(k);
+  forme(alte, true); allesNeu(); blick.az = -.45; blick.el = .5; blick.ziel.set(...M.mitte); groesse(); blick.d = passend(); setzeKamera(); localStorage.setItem("tisch_letztes", id); $("#vergleich").hidden = M.vorherName === null;
+  $("#titel b").textContent = $("#i_titel").textContent = M.name; $("#titel small").textContent = $("#i_unter").textContent = M.versionName; $("#i_neu").innerHTML = M.neu.map(t => `<li>${esc(t)}</li>`).join("");
+  fotoKnopf(); fotosLaden(); if (!laeuft) { laeuft = true; if (innerWidth < 900) $("#klappe").click(); bild(); } $("#laden").hidden = true; if (!alt) { speichere(); $("#d_info").showModal(); }
+}
+let laeuft = false;
+function panne(e) { console.error(e); if (M) { $("#laden").hidden = true; toast("Das Modell konnte nicht geladen werden. Versuch es gleich noch einmal."); return; } $("#laden").hidden = false; $("#laden").textContent = "Das Modell konnte nicht geladen werden. Lade die Seite bitte neu."; }
+starte().catch(panne);
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { });   // nur für offline, die App läuft auch ohne

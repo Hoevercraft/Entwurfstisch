@@ -9,7 +9,6 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Entwurfstisch">
-<link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="app.css">
@@ -21,7 +20,7 @@
 <div id="teiler" hidden><span>Vorher</span><span>Jetzt</span></div>
 
 <header>
-  <button id="titel" class="titel"><b></b><small></small></button>
+  <div class="links"><button id="modelle" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>Modelle</button><button id="titel" class="titel"><b></b><small></small></button></div>
   <nav aria-label="Ansicht">
     <button data-sicht="vorn">Vorn</button><button data-sicht="seite">Seite</button><button data-sicht="oben">Oben</button><button data-sicht="echt">Echte Größe</button>
   </nav>
@@ -75,7 +74,7 @@
 </form></dialog>
 
 <dialog id="d_fotos">
-  <h2>Fotos und Ideen</h2><p>Zeig, wie du dir etwas vorstellst: andere Katzen, Stoffe, Körbchen, Farben.</p>
+  <h2>Fotos und Ideen</h2><p>Zeig, wie du dir etwas vorstellst: andere Tiere, Stoffe, Formen, Farben.</p>
   <div id="wand"></div>
   <input id="f_datei" type="file" accept="image/*" multiple hidden>
   <div class="reihe"><button id="f_neu" class="haupt">Foto hinzufügen</button><button id="f_einfuegen">Kopiertes Bild einfügen</button><span></span><button id="f_zu" class="leise">Schließen</button></div>
@@ -92,7 +91,7 @@
   <h2 id="i_titel"></h2><p id="i_unter"></p><ul id="i_neu"></ul>
   <h3>So geht es</h3>
   <dl><dt>Finger</dt><dd>Drehen, mit zwei Fingern näher heran</dd><dt>Stift</dt><dd>Direkt auf das Modell malen</dd><dt>Formen</dt><dd>Kratzen und auftragen wie bei Ton, fester drücken geht tiefer</dd><dt>Fotos</dt><dd>Bilder als Vorbild dazulegen und an eine Stelle heften</dd><dt>Notiz</dt><dd>Stelle antippen und dazuschreiben</dd></dl>
-  <div class="reihe"><button id="leeren" type="button" class="leise">Alles zurücksetzen</button><span></span><button class="haupt">Los geht’s</button></div>
+  <div class="reihe"><button id="leeren" type="button" class="leise">Alles zurücksetzen</button><button id="abmelden" type="button" class="leise">Abmelden</button><span></span><button class="haupt">Los geht’s</button></div>
 </form></dialog>
 
 <dialog id="d_karte"><form method="dialog">
@@ -108,7 +107,9 @@
 </form></dialog>
 
 <div id="leer" hidden><h1>Der Tisch ist leer</h1><p>Gerade gibt es kein Modell zum Gestalten.</p></div>
-<div id="auswahl" hidden><h1>Entwurfstisch</h1><p>Woran möchtest du arbeiten?</p><div></div></div>
+<dialog id="d_tisch" aria-labelledby="t_titel"><h1 id="t_titel">Woran möchtest du arbeiten?</h1><div id="t_karten"></div></dialog>
+<form id="tuer" hidden><h1>Entwurfstisch</h1><p>Dieser Tisch ist privat. Öffne den Link, den du bekommen hast, oder gib den Code daraus ein.</p>
+  <label for="t_code">Code oder Link</label><input id="t_code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"><p id="t_fehler" role="alert"></p><button class="haupt">Öffnen</button></form>
 <div id="laden">Modell wird geladen …</div>
 <script type="module" src="app.js"></script>
 </body>
