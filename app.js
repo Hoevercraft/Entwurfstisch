@@ -4,6 +4,7 @@ import { MeshBVH, acceleratedRaycast } from "three-mesh-bvh";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const STIFTE = { aendern: ["#d8232f", "Ändern"], neu: ["#1560e8", "Neu hier"], lassen: ["#118a45", "So lassen"] };
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const rund = x => Math.round(x * 1000) / 1000;
 const zahl = (r, v) => `${String(v).replace(".", ",")} ${r.einheit}`;
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
@@ -171,7 +172,7 @@ function forme(ziel, alt) { const f = F.forme(roh, Z.werte, alt);
   for (const t of M.teile) { const m = ziel[t.id], q = f[t.id], g = m.geometry, a = g.attributes.position, u = m.userData;
     if (q.skala) { m.scale.set(...q.skala); m.position.set(...q.ort); } m.updateMatrixWorld();
     if (q.pos || !u.basis) { if (q.pos) a.array.set(q.pos); a.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere(); g.computeBoundingBox(); u.ruhe ??= a.array.slice(); u.basis = a.array.slice(); u.normalen = g.attributes.normal.array.slice(); }
-    if (alt) continue; if (!g.boundsTree) g.boundsTree = new MeshBVH(g); }
+    if (alt) continue; if (!g.boundsTree) g.boundsTree = new MeshBVH(g); else if (q.pos) g.boundsTree.refit(); }
   if (!alt) for (const t of M.teile) tonAuf(t.id); }
 
 // ---------- Formen wie Ton: jeder Punkt wandert entlang seiner Normalen, d in mm (minus = tiefer) ----------
@@ -225,7 +226,7 @@ function allesNeu() { forme(netze); faerbe(); tinteNeu(); regler(); farben(); zo
 function regler() { $("#regler").innerHTML = M.regler.map(r => `<div class="regler ${gesperrt(r.zone) ? "zu" : ""}"><label for="r_${r.id}">${esc(r.name)}<output>${zahl(r, Z.werte[r.id])}</output></label><input type="range" id="r_${r.id}" min="${r.min}" max="${r.max}" step="${r.schritt}" value="${Z.werte[r.id]}" ${gesperrt(r.zone) ? "disabled" : ""}><div><span>${esc(r.links)}</span><span>${esc(r.rechts)}</span></div></div>`).join("");
   for (const r of M.regler) { const i = $("#r_" + r.id); let vor = null;
     i.oninput = () => { vor ??= schnappschuss(); const w = +i.value, probe = { ...Z.werte, [r.id]: w }; let gut = w;
-      if (!F.geht(probe)) { const s = Math.sign(w - Z.werte[r.id]) * r.schritt; gut = Z.werte[r.id]; if (s) for (let x = gut + s; s > 0 ? x <= w : x >= w; x += s) { if (!F.geht({ ...Z.werte, [r.id]: x })) break; gut = x; } i.value = gut; hinweis(F.grenze(r.id, { ...Z.werte, [r.id]: gut }, w)); } else hinweis();
+      if (!F.geht(probe)) { const s = Math.sign(w - Z.werte[r.id]) * r.schritt; gut = Z.werte[r.id]; if (s) for (let x = rund(gut + s); s > 0 ? x <= w : x >= w; x = rund(x + s)) { if (!F.geht({ ...Z.werte, [r.id]: x })) break; gut = x; } i.value = gut; hinweis(F.grenze(r.id, { ...Z.werte, [r.id]: gut }, w)); } else hinweis();
       Z.werte[r.id] = gut; i.closest(".regler").querySelector("output").textContent = zahl(r, gut); planeForm(); };
     i.onchange = () => { if (vor && vor !== schnappschuss()) { rueck.push(vor); wieder.length = 0; } vor = null; tinteNeu(); knoepfe(); sichern(); }; } }
 let geplant; function planeForm() { if (geplant) return; geplant = true; requestAnimationFrame(() => { geplant = false; forme(netze); tinteNeu(); }); }
