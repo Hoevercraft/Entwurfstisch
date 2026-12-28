@@ -269,4 +269,4 @@ async function starte() {
   if (innerWidth < 900) $("#klappe").click(); $("#laden").hidden = true; bild(); if (!alt) $("#d_info").showModal();
 }
 starte().catch(e => { console.error(e); $("#laden").hidden = false; $("#laden").textContent = "Das Modell konnte nicht geladen werden. Lade die Seite bitte neu."; });
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { });   // nur für offline, die App läuft auch ohne
